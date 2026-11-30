@@ -158,6 +158,8 @@ class StefanConfig:
 class VerificationConfig:
     mid_point: list[float]
     runtime_budget_s: float
+    mesh_cycles: int
+    mesh_average_last: int
 
 
 @dataclass(frozen=True)
@@ -392,6 +394,9 @@ def validate(cfg: Config) -> None:
         errors.append("targets.e3_gp_coverage must be 0 < low < high < 1")
     if cfg.targets.e3_gate_n not in cfg.e3.sizes:
         errors.append("targets.e3_gate_n must be one of e3.sizes")
+    v = cfg.verification
+    if not 1 <= v.mesh_average_last <= v.mesh_cycles:
+        errors.append("verification: need 1 <= mesh_average_last <= mesh_cycles")
     if cfg.e2.n_init < 2:
         errors.append("e2.n_init must be at least 2")
     for d in [*cfg.snapshots.designs, cfg.verification.mid_point]:

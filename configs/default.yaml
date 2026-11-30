@@ -101,6 +101,8 @@ stefan:
 verification:
   mid_point: [0.7, 0.008, 80000.0, 0.5]    # (phi, pitch m, q W/m^2, D)
   runtime_budget_s: 240.0       # per CFD run
+  mesh_cycles: 10               # mesh/time-step study: cycles run per setting
+  mesh_average_last: 6          # ... and cycles averaged (unsteady melt convection, DECISIONS)
 
 pool:
   n_train: 160

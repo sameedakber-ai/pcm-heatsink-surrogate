@@ -71,7 +71,13 @@ class AnalyticSimulator:
             wall_time=0.0,
             backend=self.name,
             key=key,
-            extra={"energy_rel_in_out": 0.0},
+            extra={
+                "energy_rel_in_out": 0.0,
+                "fl_min": float(fl.min()),
+                "fl_max": float(fl.max()),
+                "n_cells_solid": 0,
+                "n_cells_fluid": 0,
+            },
         )
         if self.cache is not None:
             self.cache.put(res)

@@ -72,12 +72,24 @@ class CaseVariant:
         time: time-step level name in ``cfg.time.levels`` (None: production level).
         latent: False sets the latent heat to zero (E0 sanity check).
         h_top: lid heat-transfer coefficient in W/(m^2 K) (None: config value).
+        fixed_cycles: run exactly this many cycles whatever the convergence
+            (None: stop at the periodic criterion or the cap). Used by the E0
+            mesh and time-step study, which averages over the last cycles.
     """
 
     mesh: str | None = None
     time: str | None = None
     latent: bool = True
     h_top: float | None = None
+    fixed_cycles: int | None = None
+
+    def key_dict(self) -> dict[str, Any]:
+        """Fields entering the cache key. ``fixed_cycles`` is omitted when unset so
+        that keys of runs made before the option existed stay valid."""
+        d = asdict(self)
+        if d["fixed_cycles"] is None:
+            del d["fixed_cycles"]
+        return d
 
 
 def template_files(template_dir: Path) -> list[Path]:
@@ -236,7 +248,7 @@ class HeatSinkSimulator:
             "backend": self.name,
             "backend_version": BACKEND_VERSION,
             "openfoam_version": self.cfg.openfoam.expected_version,
-            "variant": asdict(self.variant),
+            "variant": self.variant.key_dict(),
             "x": canonical_x(x),
             "context": heatsink_context(self.cfg, x, self.variant),
             "templates": hash_files(template_files(self.template_dir)),
@@ -292,7 +304,8 @@ class HeatSinkSimulator:
         peaks: list[float] = []
         converged = False
         n = 0
-        for n in range(1, cfg.periodic.max_cycles + 1):
+        fixed = self.variant.fixed_cycles
+        for n in range(1, (fixed or cfg.periodic.max_cycles) + 1):
             self._set_end_time(run_dir, n * P)
             remaining = cfg.openfoam.timeout_s - (time.perf_counter() - t_start)
             if remaining <= 0:
@@ -311,10 +324,10 @@ class HeatSinkSimulator:
             mx, _ = cycle_extrema(t_b, cols["areaAverage(T)"], P, n)
             peaks = list(mx - KELVIN_OFFSET)
             self._prune(run_dir, (n - 1) * P)
-            if n >= cfg.periodic.min_cycles and periodic_converged(
+            converged = n >= cfg.periodic.min_cycles and periodic_converged(
                 np.array(peaks), cfg.periodic.tolerance_K, cfg.periodic.min_cycles
-            ):
-                converged = True
+            )
+            if converged and fixed is None:
                 break
         wall = time.perf_counter() - t_start
         (run_dir / DONE_MARKER).write_text(
@@ -358,7 +371,7 @@ class HeatSinkSimulator:
         t_h, Q_h = _read_heat_flux(pp / "solid/solidHeatFlux", "heater")
         t_ts, Q_ts = _read_heat_flux(pp / "solid/solidHeatFlux", "top")
 
-        mx, _ = cycle_extrema(t_b, T_b, P, n_cycles)
+        mx, mn = cycle_extrema(t_b, T_b, P, n_cycles)
         m = final_cycle_metrics(t_b, T_b, t_f, fl, P, n_cycles, cfg.periodic.n_phase)
 
         t0, t1 = (n_cycles - 1) * P, n_cycles * P
@@ -402,6 +415,7 @@ class HeatSinkSimulator:
             "openfoam_build": build.group(1) if build else "unknown",
             "variant": asdict(self.variant),
             "h_top": ctx["h_top"],
+            "cycle_swings": (mx - mn).tolist(),
         }
         return SimResult(
             x=tuple(float(v) for v in x),
