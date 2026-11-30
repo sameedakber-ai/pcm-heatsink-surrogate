@@ -85,7 +85,8 @@ def mesh_time_check(cfg: Config, paths: Paths, n_workers: int) -> dict[str, Any]
     v = cfg.verification
     meshes = list(cfg.mesh.levels)  # coarse to fine
     times = list(cfg.time.levels)  # large to small time step
-    combos = list(itertools.product(meshes, times))
+    combos = list(itertools.product(meshes, v.study_times))
+    combos += [tuple(p) for p in v.extra_settings if tuple(p) not in combos]
     x = tuple(v.mid_point)
     jobs = [
         Job(make_sim(cfg, paths, CaseVariant(mesh=m, time=t, fixed_cycles=v.mesh_cycles)), x)
@@ -122,16 +123,18 @@ def mesh_time_check(cfg: Config, paths: Paths, n_workers: int) -> dict[str, Any]
     candidates = []
     for i, m in enumerate(meshes):
         for j, t in enumerate(times):
-            row = table[f"{m}/{t}"]
-            if not row["ok"]:
+            row = table.get(f"{m}/{t}")
+            if row is None or not row["ok"]:
                 continue
             checks: dict[str, Any] = {}
-            if i + 1 < len(meshes) and table[f"{meshes[i + 1]}/{t}"]["ok"]:
-                checks["vs_finer_mesh"] = _compare(row, table[f"{meshes[i + 1]}/{t}"], cfg)
+            finer = table.get(f"{meshes[i + 1]}/{t}") if i + 1 < len(meshes) else None
+            if finer is not None and finer["ok"]:
+                checks["vs_finer_mesh"] = _compare(row, finer, cfg)
             else:
                 checks["vs_finer_mesh"] = {"passed": False, "note": "no finer mesh to compare"}
-            if j + 1 < len(times) and table[f"{m}/{times[j + 1]}"]["ok"]:
-                checks["vs_smaller_dt"] = _compare(row, table[f"{m}/{times[j + 1]}"], cfg)
+            smaller = table.get(f"{m}/{times[j + 1]}") if j + 1 < len(times) else None
+            if smaller is not None and smaller["ok"]:
+                checks["vs_smaller_dt"] = _compare(row, smaller, cfg)
             else:
                 checks["vs_smaller_dt"] = {"passed": False, "note": "no smaller time step"}
             passed = all(c["passed"] for c in checks.values())

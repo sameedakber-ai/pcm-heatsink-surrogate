@@ -47,7 +47,8 @@ def test_square_wave_parameters(cfg):
 def test_latent_off_and_variants(cfg):
     on = heatsink_context(cfg, X_MID, CaseVariant())
     off = heatsink_context(cfg, X_MID, CaseVariant(latent=False))
-    assert on["latent_heat"] == cfg.pcm.latent_heat and off["latent_heat"] == 0.0
+    assert on["latent_heat"] == cfg.pcm.latent_heat
+    assert 0 < off["latent_heat"] < 1e-4 * cfg.pcm.latent_heat
     fine = heatsink_context(cfg, X_MID, CaseVariant(mesh="fine"))
     assert fine["nx_pcm"] > on["nx_pcm"]
 

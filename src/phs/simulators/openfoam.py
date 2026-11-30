@@ -70,7 +70,8 @@ class CaseVariant:
     Attributes:
         mesh: mesh level name in ``cfg.mesh.levels`` (None: production level).
         time: time-step level name in ``cfg.time.levels`` (None: production level).
-        latent: False sets the latent heat to zero (E0 sanity check).
+        latent: False replaces the latent heat by a negligible value (E0 sanity check;
+            the fvModel divides by L, so exactly zero is not possible).
         h_top: lid heat-transfer coefficient in W/(m^2 K) (None: config value).
         fixed_cycles: run exactly this many cycles whatever the convergence
             (None: stop at the periodic criterion or the cap). Used by the E0
@@ -145,7 +146,7 @@ def heatsink_context(
         pcm_beta=pcm.beta,
         T_sol=T_m - 0.5 * pc.mushy_range,
         T_liq=T_m + 0.5 * pc.mushy_range,
-        latent_heat=pcm.latent_heat if variant.latent else 0.0,
+        latent_heat=pcm.latent_heat if variant.latent else pc.latent_off_value,
         relax=pc.relax,
         Cu=pc.Cu,
         cu_q=pc.q,

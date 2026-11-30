@@ -68,6 +68,7 @@ class PhaseChangeConfig:
     Cu: float
     q: float
     relax: float
+    latent_off_value: float
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,8 @@ class VerificationConfig:
     runtime_budget_s: float
     mesh_cycles: int
     mesh_average_last: int
+    study_times: list[str]
+    extra_settings: list[list[str]]
 
 
 @dataclass(frozen=True)
@@ -395,6 +398,12 @@ def validate(cfg: Config) -> None:
     if cfg.targets.e3_gate_n not in cfg.e3.sizes:
         errors.append("targets.e3_gate_n must be one of e3.sizes")
     v = cfg.verification
+    for t in v.study_times:
+        if t not in cfg.time.levels:
+            errors.append(f"verification.study_times: unknown time level {t}")
+    for pair in v.extra_settings:
+        if len(pair) != 2 or pair[0] not in cfg.mesh.levels or pair[1] not in cfg.time.levels:
+            errors.append(f"verification.extra_settings: bad entry {pair}")
     if not 1 <= v.mesh_average_last <= v.mesh_cycles:
         errors.append("verification: need 1 <= mesh_average_last <= mesh_cycles")
     if cfg.e2.n_init < 2:

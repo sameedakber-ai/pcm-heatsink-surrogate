@@ -154,3 +154,41 @@ are recorded so that the reasoning can be checked. Reported results are in
     convection limits the step through the Courant number; a limit on the
     time step alone would not change the cost or the accuracy of convective
     phases.
+
+20. **Mesh study averaged over cycles (decided before the averaged
+    comparison was computed).** At the mid-range point the cycle peaks of a
+    single setting vary by up to about 0.3 K from cycle to cycle on the medium
+    mesh (medium mesh, small step, standard protocol: 84.53, 84.76, 84.52,
+    84.86, 84.59, 84.84, 84.58, 84.52, 84.53 degC), the same size as the
+    0.3 K tolerance. Comparing single final cycles would mostly compare
+    noise. Each setting of the study therefore runs 10 cycles and the
+    comparison uses the mean of the last 6 cycle peaks and swings, with the
+    unchanged tolerances (0.3 K, 3%). The single final-cycle comparison is
+    reported next to it in `docs/RESULTS_SUMMARY.md`.
+21. **A third time-step level (0.25 s, Courant number 0.5) on the coarse mesh
+    (added after the two-level results were seen).** With two levels the
+    smaller step can never be compared with a smaller one, so a setting using
+    it could not pass. The two-level results were: large against small step,
+    0.15 K on the coarse mesh and 0.31 K on the medium mesh; coarse against
+    medium mesh, 0.46 K at the large step and 0.000 K at the small step. The
+    extra run gives the small step on the coarse mesh a finer comparison. It
+    adds verification and changes no tolerance.
+22. **Production setting: coarse mesh, small time step** (cheapest setting
+    that passes both comparisons). On the coarse mesh the melt-convection
+    Courant limit rarely binds, so the small step costs about 10% more than
+    the large one (about 10 s per cycle at the mid-range point).
+23. **L = 0 is represented by L = 1 J/kg.** `solidificationMelting` divides by
+    L (line 199 of `solidificationMelting.C`) and stopped with a
+    floating-point exception at L = 0. With L = 1 J/kg the latent capacity is
+    1/180 000 of the real one; the flow is still blocked below the solidus.
+24. **Run time.** Two hot corner runs exceeded the 4 min per-run target
+    (386 s and 517 s for 11 and 13 cycles; phi = 0.9, pitch = 12 mm, D = 0.8).
+    The mean over the 17 corner and centre runs was about 85 s, so the
+    campaign fits the 10 h budget with the full pool (160 + 60) and the
+    coarse mesh is already the coarsest level allowed by the mesh check. The
+    pool was not downscaled.
+25. **OpenFOAM prints a warning that `system/functions` and the `functions`
+    entry of `controlDict` both exist** and that the latter is ignored. The
+    `controlDict` entry only includes `system/functions`, so the function
+    objects are read once, from that file. Removing the redundant entry would
+    change every cache key, so it was left.
