@@ -18,8 +18,9 @@ They value verification, physical insight and honest reporting. If active
 learning does not beat space-filling sampling, report that plainly.
 
 ## Content rules
-- A neutral technical project. No mention of the author's personal plans,
-  applications or any professor; no "proposal".
+- A neutral technical project. No mention of the author's personal plans or
+  of why the repository is shared; no people named except cited authors in
+  the README References.
 - Related work is cited neutrally in the README References; critique nobody.
 - Never copy or digitise figures or data from publications. Material
   properties (facts) may be used, with a citation.
