@@ -104,9 +104,12 @@ def test_parsers_on_stored_real_output():
     assert t[0] == 0.0 and np.all(np.diff(t) > 0)
     assert "areaAverage(T)" in cols
     assert cols["areaAverage(T)"][0] == pytest.approx(298.15)
-    t2, cols2 = parse_field_value((FIXTURES / "volFieldValue.dat").read_text())
+    _, cols2 = parse_field_value((FIXTURES / "volFieldValue.dat").read_text())
     assert {"volAverage(phaseChange:alpha1)", "volAverage(T)"} <= set(cols2)
-    assert np.all((cols2["volAverage(phaseChange:alpha1)"] >= 0) & (cols2["volAverage(phaseChange:alpha1)"] <= 1))
+    assert np.all(
+        (cols2["volAverage(phaseChange:alpha1)"] >= 0)
+        & (cols2["volAverage(phaseChange:alpha1)"] <= 1)
+    )
     th, Qh = parse_wall_heat_flux((FIXTURES / "wallHeatFlux.dat").read_text(), "heater")
     tt, Qt = parse_wall_heat_flux((FIXTURES / "wallHeatFlux.dat").read_text(), "top")
     assert len(th) == len(tt)

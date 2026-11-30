@@ -62,7 +62,9 @@ def test_imse_prefers_points_near_reference_inputs(cfg):
     y = analytic_outputs(X)[0]
     gp = GP(dataclasses.replace(cfg.gp, n_restarts=0), cfg.bounds).fit(X, y)
     ref = from_unit(np.full((5, 4), 0.95) + 0.01 * rng.random((5, 4)), cfg.bounds)
-    cand = np.vstack([from_unit(np.full((1, 4), 0.95), cfg.bounds), from_unit(np.full((1, 4), 0.05), cfg.bounds)])
+    cand = np.vstack(
+        [from_unit(np.full((1, 4), 0.95), cfg.bounds), from_unit(np.full((1, 4), 0.05), cfg.bounds)]
+    )
     red = imse_reduction(gp, cand, ref)
     assert red[0] > red[1]
 

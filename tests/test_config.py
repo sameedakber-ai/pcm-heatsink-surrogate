@@ -3,7 +3,7 @@ import dataclasses
 import pytest
 import yaml
 
-from phs.config import _build, Config, load_config, validate
+from phs.config import Config, _build, load_config, validate
 
 from .conftest import REPO
 

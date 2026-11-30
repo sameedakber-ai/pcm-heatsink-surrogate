@@ -35,7 +35,9 @@ def test_gp_direct_prediction_matches_sklearn(cfg):
     Xt, _ = _data(cfg, 20, 3)
     gp = GP(cfg.gp, cfg.bounds).fit(X, y)
     s = gp.state
-    ref = GaussianProcessRegressor(kernel=s.kernel, optimizer=None).fit(s.Z, (y - s.y_mean) / s.y_std)
+    ref = GaussianProcessRegressor(kernel=s.kernel, optimizer=None).fit(
+        s.Z, (y - s.y_mean) / s.y_std
+    )
     m_ref, sd_ref = ref.predict(scale_inputs(Xt, cfg.bounds), return_std=True)
     mu, sd = gp.predict(Xt, include_noise=True)
     assert mu == pytest.approx(s.y_mean + s.y_std * m_ref, rel=1e-8, abs=1e-8)
