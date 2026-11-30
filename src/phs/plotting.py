@@ -1,0 +1,502 @@
+"""Figures. One style, a colour-blind-safe categorical palette, PNG (200 dpi) and PDF.
+
+Style and palette follow the author's ``pcm-bayescal`` project. Every figure
+carries a footer stating that its data come from simulations.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.tri as mtri
+import numpy as np
+from matplotlib.patches import Rectangle
+
+BLUE, ORANGE, AQUA, YELLOW, PURPLE = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#8a5cc2"
+CATEGORICAL = (BLUE, ORANGE, AQUA, YELLOW, PURPLE)
+INK, MUTED, GRID = "#1f1f1e", "#6b6a64", "#e4e3de"
+STRATEGY_COLOR = {"random": MUTED, "maximin": BLUE, "uncertainty": ORANGE, "imse": AQUA}
+STRATEGY_LABEL = {
+    "random": "random",
+    "maximin": "maximin (space-filling)",
+    "uncertainty": "uncertainty sampling",
+    "imse": "integrated variance (IMSE)",
+}
+AL_COLOR, PCM_COLOR, LID_COLOR = "#c9ccd1", "#f6e3b4", "#a9aeb6"
+NOTE = "Simulation data: all values come from OpenFOAM 12 runs of the 2D unit cell."
+
+
+def style() -> None:
+    plt.rcParams.update(
+        {
+            "font.size": 9,
+            "axes.edgecolor": MUTED,
+            "axes.labelcolor": INK,
+            "axes.titlesize": 9.5,
+            "axes.titleweight": "bold",
+            "axes.grid": True,
+            "grid.color": GRID,
+            "grid.linewidth": 0.6,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "xtick.color": MUTED,
+            "ytick.color": MUTED,
+            "lines.linewidth": 1.6,
+            "legend.frameon": False,
+            "legend.fontsize": 8,
+            "figure.facecolor": "white",
+            "savefig.facecolor": "white",
+        }
+    )
+
+
+def save(
+    fig: plt.Figure, out: Path, name: str, dpi: int, note: str = NOTE, footer_y: float = -0.04
+) -> list[Path]:
+    """Add the provenance footer and write ``name``.png and ``name``.pdf into ``out``."""
+    if note:
+        fig.text(0.01, footer_y, note, fontsize=7, color=MUTED, ha="left", va="top")
+    out.mkdir(parents=True, exist_ok=True)
+    paths = [out / f"{name}.png", out / f"{name}.pdf"]
+    fig.savefig(paths[0], dpi=dpi, bbox_inches="tight")
+    fig.savefig(paths[1], bbox_inches="tight", metadata={"CreationDate": None})
+    plt.close(fig)
+    return paths
+
+
+# ---------------------------------------------------------------- Figure 1
+
+
+def fig_geometry(geo: Any, period: float, D: float, h: float, out: Path, dpi: int) -> list[Path]:
+    """Unit-cell schematic with boundary conditions and dimensions (mm)."""
+    mm = 1e3
+    W, xf, yb, H, Ht = geo.W * mm, geo.xf * mm, geo.yb * mm, geo.H * mm, geo.Ht * mm
+    fig, (ax, axq) = plt.subplots(
+        1, 2, figsize=(7.2, 5.0), gridspec_kw={"width_ratios": [1.25, 1.0], "wspace": 0.45}
+    )
+    ax.grid(False)
+    ax.add_patch(Rectangle((0, 0), W, yb, fc=AL_COLOR, ec=INK, lw=0.8))
+    ax.add_patch(Rectangle((0, yb), xf, H - yb, fc=AL_COLOR, ec=INK, lw=0.8))
+    ax.add_patch(Rectangle((xf, yb), W - xf, H - yb, fc=PCM_COLOR, ec=INK, lw=0.8))
+    ax.add_patch(Rectangle((0, H), W, Ht - H, fc=LID_COLOR, ec=INK, lw=0.8))
+    ax.text(xf / 2, (yb + H) / 2, "fin\n(Al)", ha="center", va="center", fontsize=7, rotation=90)
+    ax.text((xf + W) / 2, (yb + H) / 2, "PCM\n(paraffin)", ha="center", va="center", fontsize=8)
+    ax.text(W / 2, yb / 2, "base (Al)", ha="center", va="center", fontsize=7)
+    ax.annotate(
+        "lid (Al)",
+        (W * 0.75, (H + Ht) / 2),
+        (W * 1.25, Ht + 1.5),
+        fontsize=7,
+        arrowprops={"arrowstyle": "-", "color": MUTED},
+    )
+    for yy in np.linspace(0.2, 0.8, 4) * W:
+        ax.annotate("", (yy, 0), (yy, -2.2), arrowprops={"arrowstyle": "->", "color": ORANGE})
+    ax.text(W / 2, -3.0, "heat flux q(t) (square wave)", ha="center", va="top", color=ORANGE)
+    ax.text(
+        W / 2, Ht + 0.6, f"convection h = {h:g} W/(m² K), T_a", ha="center", va="bottom", color=BLUE
+    )
+    ax.plot([0, 0], [0, Ht], color=AQUA, lw=2.5, ls="--")
+    ax.plot([W, W], [0, Ht], color=AQUA, lw=2.5, ls="--")
+    ax.text(
+        -0.5,
+        Ht / 2,
+        "symmetry (fin mid-plane)",
+        rotation=90,
+        ha="right",
+        va="center",
+        color=AQUA,
+        fontsize=7,
+    )
+    ax.text(
+        W + 0.5,
+        Ht / 2,
+        "symmetry (gap mid-plane)",
+        rotation=90,
+        ha="left",
+        va="center",
+        color=AQUA,
+        fontsize=7,
+    )
+
+    def dim(x0, y0, x1, y1, label, off=(0, 0), **kw):
+        ax.annotate(
+            "", (x0, y0), (x1, y1), arrowprops={"arrowstyle": "<->", "color": INK, "lw": 0.7}
+        )
+        ax.text((x0 + x1) / 2 + off[0], (y0 + y1) / 2 + off[1], label, fontsize=7, **kw)
+
+    dim(-3.2, 0, -3.2, yb, f"{yb:g} mm", (-0.3, 0), ha="right", va="center")
+    dim(-3.2, yb, -3.2, H, f"{H - yb:g} mm", (-0.3, 0), ha="right", va="center")
+    dim(0, H - 3, xf, H - 3, "t_fin/2", (0, 0.5), ha="center", va="bottom")
+    dim(0, -6.5, W, -6.5, "W = pitch/2", (0, -0.4), ha="center", va="top")
+    ax.text(
+        W / 2,
+        -9.2,
+        f"shown: phi = {geo.phi:g}, pitch = {geo.pitch * mm:g} mm",
+        ha="center",
+        va="top",
+        fontsize=7,
+        color=MUTED,
+    )
+    ax.set_xlim(-7, W + 5)
+    ax.set_ylim(-10.5, Ht + 4)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title("2D unit cell")
+
+    t = np.linspace(0, 2 * period, 2000)
+    qt = np.where((t % period) < D * period, 1.0, 0.0)
+    axq.plot(t / 60.0, qt, color=ORANGE)
+    axq.set_xlabel("time (min)")
+    axq.set_ylabel("q(t) / q")
+    axq.set_yticks([0, 1])
+    axq.set_title(f"heater: period P = {period:g} s, duty D")
+    axq.annotate("", (0, 1.12), (D * period / 60, 1.12), arrowprops={"arrowstyle": "<->"})
+    axq.text(D * period / 120, 1.16, "D P", ha="center", va="bottom")
+    axq.set_ylim(-0.1, 1.35)
+    axq.set_box_aspect(0.8)
+    return save(fig, out, "fig1_geometry", dpi, note="Schematic, not to scale in x and y.")
+
+
+# ---------------------------------------------------------------- Figure 2
+
+
+def _region_tri(xy: np.ndarray, pcm_box: tuple[float, float, float, float] | None):
+    tri = mtri.Triangulation(xy[:, 0], xy[:, 1])
+    if pcm_box is not None:
+        x0, x1, y0, y1 = pcm_box
+        c = xy[tri.triangles].mean(axis=1)
+        tri.set_mask((c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 1] > y0) & (c[:, 1] < y1))
+    return tri
+
+
+def fig_snapshots(snaps: list[dict[str, Any]], out: Path, dpi: int) -> list[Path]:
+    """Temperature and liquid fraction at the final-cycle writes for two designs.
+
+    Each entry of ``snaps`` holds: label, geo (CellGeometry), and the arrays of a
+    snapshot ``.npz`` (phases, solid_xy, fluid_xy, T_solid, T_fluid, alpha).
+    """
+    n_t = len(snaps[0]["phases"])
+    fig, axes = plt.subplots(
+        len(snaps), 2 * n_t, figsize=(1.05 * 2 * n_t + 1.2, 3.6 * len(snaps)), squeeze=False
+    )
+    fig.subplots_adjust(wspace=0.12, hspace=0.35)
+    Tmin = min(min(s["T_solid"].min(), s["T_fluid"].min()) for s in snaps)
+    Tmax = max(max(s["T_solid"].max(), s["T_fluid"].max()) for s in snaps)
+    levels = np.linspace(Tmin, Tmax, 41)
+    for r, s in enumerate(snaps):
+        g = s["geo"]
+        sxy, fxy = s["solid_xy"] * 1e3, s["fluid_xy"] * 1e3
+        box = (g.xf * 1e3, g.W * 1e3 + 1e-9, g.yb * 1e3, g.H * 1e3)
+        ts = _region_tri(sxy, box)
+        tf = _region_tri(fxy, None)
+        for k in range(n_t):
+            axT, axA = axes[r, 2 * k], axes[r, 2 * k + 1]
+            cT = axT.tricontourf(ts, s["T_solid"][k], levels=levels, cmap="inferno")
+            axT.tricontourf(tf, s["T_fluid"][k], levels=levels, cmap="inferno")
+            axT.tricontour(tf, s["alpha"][k], levels=[0.5], colors="white", linewidths=0.8)
+            cA = axA.tricontourf(tf, s["alpha"][k], levels=np.linspace(0, 1, 21), cmap="Blues")
+            axA.add_patch(Rectangle((0, 0), g.W * 1e3, g.yb * 1e3, fc=AL_COLOR, ec="none"))
+            axA.add_patch(Rectangle((0, 0), g.xf * 1e3, g.Ht * 1e3, fc=AL_COLOR, ec="none"))
+            axA.add_patch(
+                Rectangle((0, g.H * 1e3), g.W * 1e3, (g.Ht - g.H) * 1e3, fc=AL_COLOR, ec="none")
+            )
+            for ax in (axT, axA):
+                ax.set_aspect("equal")
+                ax.set_xlim(0, g.W * 1e3)
+                ax.set_ylim(0, g.Ht * 1e3)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                ax.grid(False)
+            axT.set_title(f"T, t/P={s['phases'][k]:.2f}", fontsize=7, fontweight="normal")
+            axA.set_title(f"f_l, t/P={s['phases'][k]:.2f}", fontsize=7, fontweight="normal")
+        axes[r, 0].set_ylabel(s["label"], fontsize=8)
+    fig.colorbar(cT, ax=axes[:, 0::2].ravel().tolist(), shrink=0.6, pad=0.01, label="T (°C)")
+    fig.colorbar(
+        cA, ax=axes[:, 1::2].ravel().tolist(), shrink=0.6, pad=0.04, label="liquid fraction (-)"
+    )
+    return save(fig, out, "fig2_snapshots", dpi, footer_y=0.04)
+
+
+# ---------------------------------------------------------------- Figure 3
+
+
+def fig_base_temperature(e0: dict[str, Any], D: float, out: Path, dpi: int) -> list[Path]:
+    s = e0["latent_sanity"]
+    ph = np.array(s["phase"])
+    Tp, T0 = np.array(s["T_base_pcm"]), np.array(s["T_base_no_latent"])
+    fig, ax = plt.subplots(figsize=(6.2, 3.4))
+    ax.axvspan(0, D, color=YELLOW, alpha=0.12, lw=0, label="heater on")
+    ax.plot(ph, Tp, color=ORANGE, label="with PCM latent heat")
+    ax.plot(ph, T0, color=MUTED, ls="--", label="latent heat set to zero (L = 0)")
+    for T, c in ((Tp, ORANGE), (T0, MUTED)):
+        i, j = int(np.argmax(T)), int(np.argmin(T))
+        ax.annotate(
+            "",
+            (ph[i] + 0.02, T[j]),
+            (ph[i] + 0.02, T[i]),
+            arrowprops={"arrowstyle": "<->", "color": c},
+        )
+        ax.text(
+            ph[i] + 0.035,
+            (T[i] + T[j]) / 2,
+            f"T_swing = {T[i] - T[j]:.1f} K",
+            color=c,
+            fontsize=7.5,
+            va="center",
+        )
+        ax.plot(ph[i], T[i], "o", color=c, ms=4)
+        ax.text(ph[i], T[i] + 1.5, f"T_peak = {T[i]:.1f} °C", color=c, fontsize=7.5, ha="center")
+    ax2 = ax.twinx()
+    ax2.plot(ph, s["fl_pcm"], color=BLUE, lw=1.0, alpha=0.8)
+    ax2.set_ylabel("PCM liquid fraction (-)", color=BLUE)
+    ax2.set_ylim(0, 1.05)
+    ax2.grid(False)
+    ax2.spines["right"].set_visible(True)
+    ax.set_xlabel("phase t/P in the final cycle (-)")
+    ax.set_ylabel("base-average temperature (°C)")
+    ax.set_xlim(0, 1)
+    ax.legend(loc="upper right", fontsize=7)
+    ax.set_title("Base temperature over the final cycle, mid-range design")
+    return save(fig, out, "fig3_base_temperature", dpi)
+
+
+# ---------------------------------------------------------------- Figure 4
+
+
+def fig_verification(e0: dict[str, Any], out: Path, dpi: int) -> list[Path]:
+    fig, axes = plt.subplots(1, 3, figsize=(11.0, 3.3))
+    fig.subplots_adjust(wspace=0.45)
+    st = e0["stefan"]
+    ax = axes[0]
+    ax.plot(
+        np.array(st["series_t_s"]) / 60,
+        np.array(st["series_exact_m"]) * 1e3,
+        color=INK,
+        label="Neumann (exact)",
+    )
+    ax.plot(
+        np.array(st["series_t_s"]) / 60,
+        np.array(st["series_front_m"]) * 1e3,
+        color=ORANGE,
+        ls="--",
+        label="OpenFOAM",
+    )
+    for t, f, e in zip(st["check_times_s"], st["front_cfd_m"], st["rel_error"], strict=True):
+        ax.plot(t / 60, f * 1e3, "o", color=ORANGE, ms=4)
+        ax.text(t / 60, f * 1e3 - 1.2, f"{100 * e:+.2f}%", ha="center", va="top", fontsize=7)
+    ax.set_xlabel("time (min)")
+    ax.set_ylabel("melt front position (mm)")
+    ax.set_title("(a) 1D Stefan problem")
+    ax.legend(loc="upper left")
+
+    ax = axes[1]
+    mt = e0["mesh_time"]
+    labels, Tp, Ts = [], [], []
+    for row in mt["table"].values():
+        if row["ok"]:
+            labels.append(f"{row['mesh']}\n{row['time']} dt")
+            Tp.append(row["T_peak"])
+            Ts.append(row["T_swing"])
+    xs = np.arange(len(labels))
+    ax.bar(xs - 0.2, Tp, 0.4, color=ORANGE, label="T_peak (°C)")
+    ax.bar(xs + 0.2, Ts, 0.4, color=BLUE, label="T_swing (K)")
+    for x, a, b in zip(xs, Tp, Ts, strict=True):
+        ax.text(x - 0.2, a + 1, f"{a:.2f}", ha="center", fontsize=6, rotation=90, va="bottom")
+        ax.text(x + 0.2, b + 1, f"{b:.2f}", ha="center", fontsize=6, rotation=90, va="bottom")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels, fontsize=6.5)
+    ax.set_ylim(0, max(Tp) * 1.35)
+    chosen = mt["cheapest_passing"]
+    ttl = "(b) mesh and time step"
+    if chosen:
+        ttl += f": {chosen['mesh']}, {chosen['time']} dt"
+    ax.set_title(ttl)
+    ax.legend(loc="upper left", fontsize=7, ncol=2)
+
+    ax = axes[2]
+    en = e0["energy"]
+    vals = [en["q_in_J"], en["q_out_J"], en["de_stored_J"]]
+    ax.bar([0, 1, 2], vals, color=[ORANGE, BLUE, MUTED])
+    ax.set_xticks([0, 1, 2])
+    ax.set_xticklabels(["heat in\n(base)", "heat out\n(lid)", "stored\nchange"])
+    ax.set_ylabel("energy over final cycle (J per mm depth)")
+    ax.set_title(f"(c) cycle energy balance: {100 * en['rel_in_out']:+.2f}%")
+    return save(fig, out, "fig4_verification", dpi, footer_y=-0.08)
+
+
+# ---------------------------------------------------------------- Figure 5
+
+
+def fig_learning_curves(e2: dict[str, Any], out: Path, dpi: int) -> list[Path]:
+    sizes = np.array(e2["sizes"])
+    outs = e2["outputs"]
+    fig, axes = plt.subplots(1, len(outs), figsize=(10.0, 3.8))
+    for j, o in enumerate(outs):
+        ax = axes[j]
+        for s, d in e2["strategies"].items():
+            c = STRATEGY_COLOR.get(s, INK)
+            ax.fill_between(sizes, d["q25"][o], d["q75"][o], color=c, alpha=0.15, lw=0)
+            lab = STRATEGY_LABEL.get(s, s)
+            if j == 0:
+                n = d["n_to_target_median"]
+                lab += f" (N = {n:.0f})" if np.isfinite(n) else " (target not reached)"
+            ax.plot(sizes, d["median"][o], color=c, label=lab)
+        ax.set_yscale("log")
+        ax.set_xlabel("training runs N")
+        unit = "K"
+        ax.set_ylabel(f"test RMSE of {o} ({unit})")
+        ax.set_title(f"{o}: median and interquartile range, {e2['n_seeds']} seeds")
+        if j == 0:
+            ax.axhline(e2["target_rmse"], color=INK, ls=":", lw=1)
+            ax.text(
+                sizes[-1],
+                e2["target_rmse"] * 1.05,
+                f"target {e2['target_rmse']:.2f} K (2% of test range)",
+                ha="right",
+                va="bottom",
+                fontsize=7,
+            )
+            for s, d in e2["strategies"].items():
+                n = d["n_to_target_median"]
+                if np.isfinite(n):
+                    ax.plot(n, e2["target_rmse"], "v", color=STRATEGY_COLOR.get(s, INK), ms=6)
+            ax.legend(loc="upper right", fontsize=7, title="median N to target", title_fontsize=7)
+    return save(fig, out, "fig5_learning_curves", dpi, footer_y=-0.06)
+
+
+# ---------------------------------------------------------------- Figure 6
+
+
+def fig_gp_vs_ensemble(
+    e3: dict[str, Any], targets_cov: list[float], out: Path, dpi: int
+) -> list[Path]:
+    sizes = np.array(e3["sizes"])
+    outs = e3["outputs"]
+    fig, axes = plt.subplots(2, len(outs), figsize=(9.0, 6.0), sharex=True)
+    fig.subplots_adjust(hspace=0.3, wspace=0.3)
+    for j, o in enumerate(outs):
+        for model, c, lab in (
+            ("gp", BLUE, "Gaussian process"),
+            ("ensemble", ORANGE, "deep ensemble (5 MLPs)"),
+        ):
+            for i, metric in enumerate(("rmse", "coverage")):
+                d = e3[model][o][metric]
+                ax = axes[i, j]
+                ax.fill_between(sizes, d["q25"], d["q75"], color=c, alpha=0.15, lw=0)
+                ax.plot(sizes, d["median"], "o-", color=c, ms=3.5, label=lab)
+        axes[0, j].set_yscale("log")
+        axes[0, j].set_ylabel(f"test RMSE of {o} (K)")
+        axes[0, j].set_title(o)
+        ax = axes[1, j]
+        ax.axhline(e3["level"], color=INK, ls=":", lw=1)
+        ax.axhspan(*targets_cov, color=AQUA, alpha=0.1, lw=0)
+        ax.set_ylabel(f"coverage of {100 * e3['level']:.0f}% interval")
+        ax.set_xlabel("training runs N (maximin design)")
+        ax.set_ylim(0, 1.02)
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(sizes)
+        ax.set_xticklabels([str(s) for s in sizes])
+    axes[0, 0].legend(loc="upper right")
+    axes[1, 0].text(
+        sizes[0], targets_cov[0] - 0.03, "GP gate band (N = 64)", fontsize=7, va="top", color=MUTED
+    )
+    return save(fig, out, "fig6_gp_vs_ensemble", dpi)
+
+
+# ---------------------------------------------------------------- Figure 7
+
+
+def fig_design_maps(
+    e4: dict[str, Any], maps: dict[str, np.ndarray], out: Path, dpi: int
+) -> list[Path]:
+    cases = e4["cases"]
+    fig, axes = plt.subplots(1, len(cases), figsize=(3.6 * len(cases), 3.6), sharey=True)
+    phi, pitch = maps["phi"], maps["pitch"] * 1e3
+    allv = np.concatenate([maps[f"mean_D{c['D']}"].ravel() for c in cases])
+    for ax, c in zip(np.atleast_1d(axes), cases, strict=True):
+        M = maps[f"mean_D{c['D']}"]
+        cs = ax.contourf(phi, pitch, M.T, levels=20, cmap="viridis")
+        ax.contour(phi, pitch, M.T, levels=10, colors="white", linewidths=0.4, alpha=0.6)
+        xo, xr = c["x_opt"], c["x_ref"]
+        ax.plot(xo[0], xo[1] * 1e3, "*", color=ORANGE, ms=13, mec="white", label="GP optimum")
+        ax.plot(xr[0], xr[1] * 1e3, "o", color="white", ms=7, mec=INK, label="reference")
+        txt = f"GP {c['gp_T_peak_opt']:.1f} ± {1.96 * c['gp_sd_opt']:.1f} °C"
+        if "cfd_T_peak_opt" in c:
+            txt += f"\nCFD {c['cfd_T_peak_opt']:.1f} °C\nref CFD {c['cfd_T_peak_ref']:.1f} °C"
+        ax.text(0.03, 0.97, txt, transform=ax.transAxes, va="top", fontsize=7, color="white")
+        ax.set_title(f"D = {c['D']:g}, q = {c['q'] / 1e3:g} kW/m²")
+        ax.set_xlabel("PCM volume fraction phi (-)")
+        ax.grid(False)
+        fig.colorbar(cs, ax=ax, shrink=0.85, label="GP mean T_peak (°C)")
+    np.atleast_1d(axes)[0].set_ylabel("fin pitch (mm)")
+    np.atleast_1d(axes)[0].legend(loc="lower right", fontsize=7)
+    del allv
+    return save(fig, out, "fig7_design_maps", dpi, footer_y=-0.06)
+
+
+# ---------------------------------------------------------------- Figure 8
+
+
+def fig_sensitivity(e5: dict[str, Any], labels: dict[str, str], out: Path, dpi: int) -> list[Path]:
+    outs = [o for o in ("T_peak", "T_swing") if o in e5]
+    fig, axes = plt.subplots(1, len(outs), figsize=(8.4, 3.2), sharey=True)
+    for ax, o in zip(np.atleast_1d(axes), outs, strict=True):
+        d = e5[o]
+        x = np.arange(len(d["names"]))
+        ax.bar(
+            x - 0.18,
+            d["S1"],
+            0.36,
+            yerr=d["S1_conf"],
+            color=BLUE,
+            label="first order S1",
+            error_kw={"lw": 0.8},
+        )
+        ax.bar(
+            x + 0.18,
+            d["ST"],
+            0.36,
+            yerr=d["ST_conf"],
+            color=ORANGE,
+            label="total ST",
+            error_kw={"lw": 0.8},
+        )
+        ax.set_xticks(x)
+        ax.set_xticklabels([labels.get(n, n) for n in d["names"]])
+        ax.set_title(f"Sobol indices of {o}")
+        ax.set_ylim(0, 1.05)
+    np.atleast_1d(axes)[0].set_ylabel("index (-)")
+    np.atleast_1d(axes)[0].legend()
+    return save(fig, out, "fig8_sensitivity", dpi, footer_y=-0.06)
+
+
+# ---------------------------------------------------------------- Figure 9 (stretch)
+
+
+def fig_bo(bo: dict[str, Any], out: Path, dpi: int) -> list[Path]:
+    hist = bo["history"]
+    y = np.array([h["T_peak"] for h in hist])
+    fig, ax = plt.subplots(figsize=(5.6, 3.2))
+    n = np.arange(1, len(y) + 1)
+    n_init = sum(1 for h in hist if h["iter"] < 0)
+    ax.plot(n[:n_init], y[:n_init], "o", color=MUTED, ms=4, label="initial Sobol runs")
+    ax.plot(n[n_init:], y[n_init:], "o", color=BLUE, ms=4, label="EI queries")
+    ax.plot(n, np.minimum.accumulate(y), color=ORANGE, label="best so far")
+    if "pool_opt_cfd_T_peak" in bo:
+        ax.axhline(
+            bo["pool_opt_cfd_T_peak"],
+            color=INK,
+            ls=":",
+            lw=1,
+            label="pool-based optimum (CFD check)",
+        )
+    ax.set_xlabel("fresh CFD runs")
+    ax.set_ylabel("T_peak (°C)")
+    ax.set_title(f"Sequential Bayesian optimisation, D = {bo['D']:g}")
+    ax.legend(fontsize=7)
+    return save(fig, out, "fig9_bayesian_optimisation", dpi, footer_y=-0.08)
