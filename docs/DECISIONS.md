@@ -192,3 +192,32 @@ are recorded so that the reasoning can be checked. Reported results are in
     `controlDict` entry only includes `system/functions`, so the function
     objects are read once, from that file. Removing the redundant entry would
     change every cache key, so it was left.
+
+## Surrogates and experiments (set before E2 and E3 ran)
+
+26. **GP input scaling uses the fixed parameter box**, not training statistics,
+    so the scaling does not change as points are added during active
+    learning. Outputs are standardised with the training mean and standard
+    deviation at each fit.
+27. **Uncertainty sampling and IMSE use the T_peak GP** (the output of the
+    pre-registered target). Uncertainty sampling maximises the latent
+    (noise-free) variance; IMSE maximises the summed reduction of latent
+    variance over the test inputs.
+28. **N to target** is the first training size at which the test RMSE of
+    T_peak is at or below the target; a seed that never reaches it counts as
+    infinite, and the median is taken over seeds. The best strategy is the
+    one with the lowest median N to target (ties broken by the final median
+    RMSE). Wilcoxon tests are two-sided, paired by seed, on RMSE(T_peak).
+29. **Only runs that reached the periodic steady state enter E2 to E5**
+    (158 of 160 pool runs and 59 of 60 test runs). The E2 target range is
+    computed from these 59 test outputs.
+30. **E3 space-filling selection**: a greedy maximin subset of the pool,
+    starting from a random pool point that depends on the seed; the GP and
+    the ensemble of a given seed use the same subset, and the GP is refitted
+    for each seed. The GP gate is evaluated on the median over seeds of the
+    T_peak coverage at N = 64.
+31. **Deep-ensemble settings** not fixed by the specification: Adam with
+    learning rate 3e-3 and weight decay 1e-4, full batch, at most 3000
+    epochs, patience 200 epochs, variance floor 1e-6 in standardised units,
+    double precision. Members differ in initialisation and validation split.
+32. **E4 load: q = 80 kW/m^2** (centre of the adjusted q range, item 17).
