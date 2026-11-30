@@ -253,6 +253,7 @@ class StretchConfig:
     n_init: int
     n_iter: int
     n_candidates: int
+    min_separation: float
     seed: int
 
 

@@ -25,8 +25,8 @@ for a given accuracy, and whether choosing the runs adaptively helps.
 
 *Test RMSE of the GP surrogate against the number of CFD runs, median and
 interquartile range over {{ s.e2.n_seeds }} seeds, for four ways of choosing
-the runs. Dotted line: the pre-registered target (2% of the test-set range of
-T_peak).*
+the runs. Dotted line: the pre-registered target ({{ (100 * s.targets.e2_target_rel_rmse)|g }}% of the
+test-set range of T_peak).*
 
 | Exp. | Criterion | Target | Value | Result |
 |---|---|---|---|---|
@@ -36,7 +36,92 @@ T_peak).*
 
 ## Findings
 
-{{ "{" }}FINDINGS{{ "}" }}
+**Data efficiency (E2).** With the GP surrogate, the median number of CFD
+runs needed to reach the target RMSE of {{ s.e2.target_rmse|f2 }} K on T_peak
+was {{ s.e2.n_to_target.random|f0 }} for random sampling,
+{{ s.e2.n_to_target.maximin|f0 }} for maximin space-filling,
+{{ s.e2.n_to_target.uncertainty|f1 }} for uncertainty sampling and
+{{ s.e2.n_to_target.imse|f0 }} for the integrated-variance criterion (IMSE).
+IMSE saves {{ s.e2.saving_pct|f0 }}% of the runs against random sampling and is
+better than random in paired tests at all three checkpoints (p =
+{{ s.e2.wilcoxon["24"].imse.p_value|p }}, {{ s.e2.wilcoxon["48"].imse.p_value|p }} and
+{{ s.e2.wilcoxon["96"].imse.p_value|p }} at N = 24, 48 and 96). Against the non-adaptive
+maximin design the gain is smaller: {{ s.e2.best_vs_maximin.n_to_target_saving_pct|f0 }}%
+fewer runs to the target, a lower RMSE at N = 24 (p =
+{{ s.e2.best_vs_maximin["24"].p_value|p }}) and N = 48 (p =
+{{ s.e2.best_vs_maximin["48"].p_value|p }}), and no difference at N = 96 (p =
+{{ s.e2.best_vs_maximin["96"].p_value|p }}). In this smooth 4D problem, most of the
+benefit comes from spreading the runs over the box; adaptive selection
+helps mainly in the first few dozen runs. The comparison with maximin was
+added after the results were seen ([DECISIONS](docs/DECISIONS.md), item 33).
+
+**GP against deep ensemble (E3).** On the same space-filling training sets
+the GP was more accurate at every size: test RMSE of T_peak
+{{ s.e3.gp.T_peak.rmse.median[0]|f2 }}, {{ s.e3.gp.T_peak.rmse.median[1]|f2 }},
+{{ s.e3.gp.T_peak.rmse.median[2]|f2 }} and {{ s.e3.gp.T_peak.rmse.median[3]|f2 }} K at
+N = {{ s.e3.sizes|join(", ") }}, against {{ s.e3.ensemble.T_peak.rmse.median[0]|f2 }},
+{{ s.e3.ensemble.T_peak.rmse.median[1]|f2 }}, {{ s.e3.ensemble.T_peak.rmse.median[2]|f2 }}
+and {{ s.e3.ensemble.T_peak.rmse.median[3]|f2 }} K for the ensemble. At N =
+{{ s.e3.gate.n }} the GP 90% intervals covered {{ s.e3.gate.gp_coverage|pct }} of the
+test points; the ensemble covered {{ s.e3.gate.ensemble_coverage|pct }} with intervals
+{{ (s.e3.ensemble.T_peak.width.median[2] / s.e3.gp.T_peak.width.median[2])|f1 }} times
+wider, so its uncertainty is conservative rather than calibrated at this
+size. This is a small, smooth 4D problem with scalar outputs; it says nothing
+about high-dimensional field surrogates, where deep models are the practical
+choice.
+
+**Design trade-off (E4).** At q = {{ (s.e4.cases[0].q / 1000)|g }} kW/m^2 the GP
+optimum lies at the smallest PCM fraction and the smallest pitch of the box
+(phi = {{ s.e4.cases[0].x_opt[0]|g }}, pitch = {{ (1000 * s.e4.cases[0].x_opt[1])|g }} mm)
+for all three duty cycles. Fresh CFD runs at the optima agree with the GP
+within {{ s.e4.cases|map(attribute="cfd_minus_gp_K")|map("abs")|max|f2 }} K and are
+{{ s.e4.cases[0].improvement_K|f1 }}, {{ s.e4.cases[1].improvement_K|f1 }} and
+{{ s.e4.cases[2].improvement_K|f1 }} K cooler than the reference design (phi =
+{{ s.e4.cases[0].x_ref[0]|g }}, pitch = {{ (1000 * s.e4.cases[0].x_ref[1])|g }} mm) for
+D = {{ s.e4.cases[0].D|g }}, {{ s.e4.cases[1].D|g }} and {{ s.e4.cases[2].D|g }}. The optimal
+PCM fraction therefore does not shift with the duty cycle in this load box;
+on a 9 x 9 grid of (q, D) covering the box the GP optimum is at the lower
+bound of phi everywhere ({{ s.e4.loads.fraction_phi_at_lower_bound|pct }} of the grid). The
+melt data show why: at the optima the PCM-average liquid fraction swings by
+{{ s.e4.cases[0].cfd_fl_amp_opt|f2 }}, {{ s.e4.cases[1].cfd_fl_amp_opt|f2 }} and
+{{ s.e4.cases[2].cfd_fl_amp_opt|f2 }} over a cycle and never reaches 1, so the latent
+capacity is not exhausted even with the least PCM. The limit is the rate at
+which heat reaches the PCM through the fin and the low-conductivity paraffin,
+not the amount of PCM. Replacing PCM by aluminium lowers the conduction
+resistance of the fin, L / (k (1 - phi)) per unit base area, and the penalty
+for more PCM grows with the duty cycle because the mean heat flow q D must
+pass through the fin: along the GP slice at the smallest pitch, raising phi
+from {{ s.e4.loads.phi_slices.phi[0]|g }} to {{ s.e4.loads.phi_slices.phi[-1]|g }} raises T_peak by
+{{ (s.e4.loads.phi_slices.by_D["0.25"].T_peak[-1] - s.e4.loads.phi_slices.by_D["0.25"].T_peak[0])|f0 }} K
+at D = {{ s.e4.cases[0].D|g }} and by
+{{ (s.e4.loads.phi_slices.by_D["0.75"].T_peak[-1] - s.e4.loads.phi_slices.by_D["0.75"].T_peak[0])|f0 }} K
+at D = {{ s.e4.cases[2].D|g }} (Figure 7b). A PCM-rich optimum would require loads
+under which the PCM melts completely in each pulse, which this box does not
+contain. The pitch hardly matters, since the fin resistance per unit base
+area does not depend on it (next paragraph).
+
+![Design maps](results/figures/fig7_design_maps.png)
+
+**Sensitivity (E5).** The total Sobol index of T_peak is
+{{ s.e5.T_peak.ST[0]|f2 }} for phi, {{ s.e5.T_peak.ST[2]|f2 }} for q,
+{{ s.e5.T_peak.ST[3]|f2 }} for D and {{ s.e5.T_peak.ST[1]|f3 }} for the pitch (T_swing:
+{{ s.e5.T_swing.ST[0]|f2 }}, {{ s.e5.T_swing.ST[2]|f2 }}, {{ s.e5.T_swing.ST[3]|f2 }} and
+{{ s.e5.T_swing.ST[1]|f3 }}). The duty cycle matters little for the peak because the
+cold lid ({{ s.setup.h_top|g }} W/(m^2 K)) returns the base close to ambient between
+pulses, so the peak is set by the pulse itself. The pitch drops out because,
+at fixed phi, both the fin thickness and the gap scale with the pitch.
+{% if s.bo is defined %}
+
+**Sequential Bayesian optimisation (stretch).** With fresh CFD runs at D =
+{{ s.bo.D|g }}, expected-improvement search reached T_peak = {{ s.bo.best_T_peak|f2 }} degC
+in {{ s.bo.n_runs }} runs at phi = {{ s.bo.best_x[0]|f3 }}, pitch =
+{{ (1000 * s.bo.best_x[1])|f2 }} mm, against {{ s.bo.pool_opt_cfd_T_peak|f2 }} degC at the
+pool-based optimum ({{ s.bo.bo_minus_pool_K|f2 }} K difference).
+{% endif %}
+
+**Cost.** A pool run took {{ s.timing.cfd_mean_s|f0 }} s of wall time on average;
+one GP evaluation takes {{ (1000 * s.timing.gp_eval_single_s)|f2 }} ms, about
+{{ s.timing.speedup_single|sci }} times faster.
 
 ## What was done
 

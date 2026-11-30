@@ -170,6 +170,7 @@ stretch:
   n_init: 8
   n_iter: 12
   n_candidates: 4096
+  min_separation: 0.01          # unit-box distance; evaluated points are not proposed again
   seed: 4000
 
 snapshots:

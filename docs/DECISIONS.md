@@ -233,3 +233,10 @@ are recorded so that the reasoning can be checked. Reported results are in
     phi. To show whether this holds beyond the three load cases, `e4.json`
     also stores the GP-optimal (phi, pitch) on a 9 x 9 grid of (q, D) and
     GP slices of T_peak and fl_amp against phi at the smallest pitch.
+35. **Stretch BO settings.** EI is maximised over 4096 Sobol candidates in
+    (phi, pitch); candidates closer than 0.01 (unit-box distance) to an
+    evaluated point are excluded. A first version without this exclusion
+    proposed the same point from the third iteration on, and the cache
+    answered those repeats without new CFD; the exclusion makes every
+    iteration a fresh run. Runs that do not reach the periodic steady state
+    are kept in the history but left out of the BO GP, as in the pool.

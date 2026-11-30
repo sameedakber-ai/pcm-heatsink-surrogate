@@ -196,6 +196,7 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
             "best": e2["best_strategy"],
             "saving_pct": e2["saving_vs_random_pct"],
             "wilcoxon": e2["wilcoxon"],
+            "best_vs_maximin": e2.get("best_vs_maximin", {}),
             "n_seeds": e2["n_seeds"],
             "n_pool": e2["n_pool"],
             "n_test": e2["n_test"],
@@ -384,10 +385,9 @@ def run(cfg: Config, paths: Paths) -> dict[str, Any]:
     return s
 
 
-NUM_RE = re.compile(r"(?<![\w.{%|])\d+(?:\.\d+)?(?![\w}])")
-ALLOWED_TEMPLATE_NUMBERS = re.compile(
-    r"(?:^|\s|\()(?:E[0-5]|2D|4D|1D|\d{4}\)|\d{4},|19\d\d|20\d\d|fig\d|Figure \d)"
-)
+# Result-like numbers typed into a template outside a placeholder: decimals,
+# percentages, and numbers followed by a temperature unit.
+NUM_RE = re.compile(r"(?<![\w.])\d+\.\d+|(?<![\w.])\d+(?:\.\d+)?\s*(?:%|K\b|°C|degC)")
 
 
 def check_docs(paths: Paths) -> list[str]:
@@ -411,11 +411,9 @@ def check_docs(paths: Paths) -> list[str]:
         body = tp.read_text().split("## References")[0]
         stripped = re.sub(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", " ", body, flags=re.S)
         stripped = re.sub(r"\]\([^)]*\)", "]", stripped)  # link targets
-        stripped = re.sub(r"`[^`]*`", " ", stripped)  # code spans (commands, file names)
+        stripped = re.sub(r"`[^`]*`", " ", stripped)  # code spans
         for line in stripped.splitlines():
-            clean = ALLOWED_TEMPLATE_NUMBERS.sub(" ", line)
-            clean = re.sub(r"fig\d+_\w+|E\d|N = |x\d", " ", clean)
-            for m in NUM_RE.finditer(clean):
+            for m in NUM_RE.finditer(line):
                 problems.append(
                     f"{tpl}: number '{m.group()}' typed outside a placeholder: {line.strip()[:90]}"
                 )

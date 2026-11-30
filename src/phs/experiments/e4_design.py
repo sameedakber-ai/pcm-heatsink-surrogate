@@ -187,23 +187,40 @@ def run_bo(cfg: Config, paths: Paths) -> dict[str, Any]:
         [A, np.full(len(A), cfg.e4.q), np.full(len(A), st.D)]
     )
     ys: list[float] = []
+    ok: list[bool] = []
     hist: list[dict[str, Any]] = []
     for i, xy in enumerate(XY):
         r = sim.run(tuple(full(xy[None, :])[0]))
         ys.append(r.T_peak)
+        ok.append(r.converged)
         hist.append({"iter": -1, "x": xy.tolist(), "T_peak": r.T_peak, "converged": r.converged})
         log.info("BO init %d: x=%s T_peak=%.2f", i, xy, r.T_peak)
+    span = b2[:, 1] - b2[:, 0]
     for it in range(st.n_iter):
-        gp = GP(cfg.gp, b2).fit(XY, np.array(ys))
-        mu, sd = gp.predict(cand, include_noise=False)
-        ei = expected_improvement(mu, sd, float(np.min(ys)))
-        xy = cand[int(np.argmax(ei))]
+        use = np.array(ok)  # runs that reached the periodic steady state, as for the pool
+        gp = GP(cfg.gp, b2).fit(XY[use], np.array(ys)[use])
+        # never propose a point that has been run (unit-box distance below min_separation)
+        d = np.linalg.norm((cand[:, None, :] - XY[None, :, :]) / span, axis=2).min(axis=1)
+        free = d > st.min_separation
+        mu, sd = gp.predict(cand[free], include_noise=False)
+        ei = expected_improvement(mu, sd, float(np.min(np.array(ys)[use])))
+        xy = cand[free][int(np.argmax(ei))]
         r = sim.run(tuple(full(xy[None, :])[0]))
         XY = np.vstack([XY, xy])
         ys.append(r.T_peak)
-        hist.append({"iter": it, "x": xy.tolist(), "T_peak": r.T_peak, "converged": r.converged})
+        ok.append(r.converged)
+        hist.append(
+            {
+                "iter": it,
+                "x": xy.tolist(),
+                "T_peak": r.T_peak,
+                "converged": r.converged,
+                "max_ei": float(ei.max()),
+            }
+        )
         log.info("BO iter %d: x=%s T_peak=%.2f", it, xy, r.T_peak)
-    k = int(np.argmin(ys))
+    ys_arr = np.where(np.array(ok), np.array(ys), np.inf)
+    k = int(np.argmin(ys_arr))
     out: dict[str, Any] = {
         "D": st.D,
         "q": cfg.e4.q,
@@ -211,6 +228,7 @@ def run_bo(cfg: Config, paths: Paths) -> dict[str, Any]:
         "best_x": XY[k].tolist(),
         "best_T_peak": ys[k],
         "n_runs": len(ys),
+        "n_not_converged": int(np.sum(~np.array(ok))),
     }
     e4p = paths.result("e4", "e4.json")
     if e4p.exists():
