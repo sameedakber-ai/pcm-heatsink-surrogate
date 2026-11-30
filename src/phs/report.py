@@ -91,6 +91,8 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
             "stefan_rel_error_pct": [100 * v for v in st["rel_error"]],
             "stefan_max_pct": 100 * st["max_abs_rel_error"],
             "mesh_table": list(mt["table"].values()),
+            "mesh_cycles": mt["cycles"],
+            "mesh_averaged": mt["averaged_last"],
             "production": mt["production"],
             "cheapest_passing": mt["cheapest_passing"],
             "prod_vs_finer_mesh": prod["vs_finer_mesh"],
