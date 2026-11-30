@@ -1,0 +1,11 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered by phs from cases/heatsink_template. Do not edit rendered copies.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      momentumTransport;
+}
+
+simulationType  laminar;

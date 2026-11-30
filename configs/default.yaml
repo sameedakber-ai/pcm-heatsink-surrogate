@@ -1,0 +1,191 @@
+# Every number used by the pipeline lives here. Units are SI unless a key says
+# otherwise (temperatures with a _C suffix are in degrees Celsius).
+# Section "targets" holds the pre-registered acceptance criteria. They were frozen
+# before any experiment ran; the freezing commit is recorded in docs/DECISIONS.md.
+
+openfoam:
+  bashrc: /opt/openfoam12/etc/bashrc
+  expected_version: "12"        # checked against WM_PROJECT_VERSION at run time
+  n_workers: 3                  # concurrent serial runs (user choice, 2-core / 4-thread CPU)
+  max_retries: 1                # a failed run is retried once
+  timeout_s: 1800               # hard wall-time limit per run
+  stale_after_s: 300            # an unfinished run directory untouched this long is rerun
+  poll_s: 15                    # polling interval when waiting for an in-progress run
+
+# Paraffin: Table 1 of Crnjac, Siddiqui and Straatman (2025), see README References.
+pcm:
+  T_melt_C: 55.0
+  latent_heat: 180000.0         # J/kg
+  conductivity: 0.18            # W/(m K)
+  density: 920.0                # kg/m^3
+  cp: 2890.0                    # J/(kg K)
+  viscosity: 0.00506            # Pa s
+  beta: 0.00058                 # 1/K
+  mol_weight: 300.0             # kg/kmol, required by the OpenFOAM thermo; unused with rhoConst
+
+# Aluminium fin and base.
+fin:
+  conductivity: 200.0           # W/(m K)
+  density: 2700.0               # kg/m^3
+  cp: 900.0                     # J/(kg K)
+
+# Fixed enthalpy-porosity settings (OpenFOAM fvModel solidificationMelting).
+phase_change:
+  mushy_range: 2.0              # K, Tliq - Tsol, centred on T_melt
+  Cu: 1.0e+5                    # kg/(m^3 s), Carman-Kozeny constant
+  q: 1.0e-3                     # Carman-Kozeny regularisation constant
+  relax: 0.9                    # liquid-fraction update relaxation
+
+gravity: 9.81                   # m/s^2
+
+geometry:
+  base_thickness: 0.003         # m
+  fin_height: 0.025             # m
+  lid_thickness: 0.001          # m, aluminium lid over fin tips and PCM (see DECISIONS)
+  depth: 0.001                  # m, one cell, empty front and back
+  min_fin_half_thickness: 1.0e-4  # m, smallest admissible t_fin / 2
+  min_gap_half_width: 5.0e-4    # m, smallest admissible PCM half-gap
+
+load:
+  period: 600.0                 # s, square wave: q for D*P, then 0
+  h_top: 3000.0                 # W/(m^2 K), lid convection; brief value 25, changed in E0 (DECISIONS)
+  T_ambient_C: 25.0
+  T_init_C: 25.0
+
+# Inputs x = (phi, pitch, q, D), uniform on the box below.
+parameters:
+  - {name: phi, label: "PCM volume fraction phi (-)", low: 0.50, high: 0.90}
+  - {name: pitch, label: "fin pitch (mm)", low: 0.004, high: 0.012}
+  - {name: q, label: "pulse heat flux q (kW/m^2)", low: 60000.0, high: 100000.0}
+  - {name: D, label: "duty cycle D (-)", low: 0.2, high: 0.8}
+
+mesh:
+  levels:                       # target cell sizes in m (x across the gap, y vertical)
+    coarse: {dx: 3.0e-4, dy: 7.5e-4}
+    medium: {dx: 2.0e-4, dy: 5.0e-4}
+    fine: {dx: 1.333e-4, dy: 3.333e-4}
+  production: coarse            # chosen in E0, see docs/DECISIONS.md
+  min_cells_fin: 2              # cells across the fin half-thickness
+  min_cells_gap: 4              # cells across the PCM half-gap
+  min_cells_base: 3             # cells across the base thickness
+  min_cells_lid: 2              # cells across the lid thickness
+
+time:
+  levels:                       # the two time-step settings compared in E0
+    large: {max_delta_t: 1.0, max_courant: 2.0}
+    small: {max_delta_t: 0.5, max_courant: 1.0}
+  production: large             # chosen in E0, see docs/DECISIONS.md
+  initial_delta_t: 0.01         # s
+  max_di: 1.0e+9                # solid region; implicit conduction, no diffusion-number limit
+  n_outer: 1                    # foamMultiRun outer correctors per step
+
+periodic:
+  tolerance_K: 0.05             # stop when |T_peak(k) - T_peak(k-1)| < tolerance
+  max_cycles: 15                # runs that reach this without converging are flagged and excluded
+  min_cycles: 2
+  writes_per_cycle: 4           # field writes per cycle (snapshots at 1/4, 1/2, 3/4, 1)
+  n_phase: 121                  # points of the stored final-cycle series (phase 0 to 1)
+  phase_change_min_amp: 0.01    # fl_amp below this counts as "no phase change in the final cycle"
+
+stefan:
+  length: 0.1                   # m
+  n_cells: 500
+  thickness: 0.001              # m
+  mushy_range: 0.1              # K, near-isothermal
+  T_init_C: 23.0
+  T_wall_C: 80.0
+  end_time: 3600.0              # s
+  check_times: [1200.0, 2400.0, 3600.0]
+  max_delta_t: 1.0              # s, same as the production limit
+
+verification:
+  mid_point: [0.7, 0.008, 80000.0, 0.5]    # (phi, pitch m, q W/m^2, D)
+  runtime_budget_s: 240.0       # per CFD run
+
+pool:
+  n_train: 160
+  seed_train: 20260101
+  n_test: 60
+  seed_test: 20260202
+  downscaled: {n_train: 120, n_test: 40}   # used only if the compute budget requires it
+  use_downscaled: false
+  campaign_budget_h: 10.0
+
+gp:
+  nu: 2.5                       # Matern smoothness
+  length_scale_bounds: [1.0e-2, 1.0e+2]    # standardised inputs
+  noise_level_bounds: [1.0e-8, 1.0e-1]     # standardised outputs
+  constant_bounds: [1.0e-2, 1.0e+2]
+  n_restarts: 3
+  seed: 7
+
+ensemble:
+  n_members: 5
+  hidden: [64, 64]
+  val_fraction: 0.15
+  learning_rate: 3.0e-3
+  weight_decay: 1.0e-4
+  max_epochs: 3000
+  patience: 200
+  min_variance: 1.0e-6          # standardised units, floor on predicted variance
+  seed: 11
+
+e2:
+  outputs: [T_peak, T_swing]
+  strategies: [random, maximin, uncertainty, imse]
+  n_init: 8
+  n_max: 120                    # capped at the pool size
+  n_seeds: 20
+  refit_every: 4                # hyperparameters re-optimised every this many additions
+  wilcoxon_at: [24, 48, 96]
+  seed: 1000
+
+e3:
+  sizes: [16, 32, 64, 120]
+  n_seeds: 10
+  coverage_level: 0.90
+  seed: 2000
+
+e4:
+  q: 80000.0                    # W/m^2, centre of the q range
+  duties: [0.25, 0.5, 0.75]
+  reference: [0.7, 0.008]
+  grid_n: 81
+  interval_level: 0.95
+
+e5:
+  n_base: 4096
+  n_bootstrap: 200
+  seed: 3000
+
+stretch:
+  enabled: true
+  D: 0.5
+  n_init: 8
+  n_iter: 12
+  n_candidates: 4096
+  seed: 4000
+
+snapshots:
+  designs:                      # (phi, pitch, q, D): small vs large phi, mid load
+    - [0.55, 0.008, 80000.0, 0.5]
+    - [0.85, 0.008, 80000.0, 0.5]
+
+timing:
+  n_eval: 2000                  # surrogate evaluations timed for the speed-up figure
+
+plotting:
+  dpi: 200
+
+# Pre-registered acceptance criteria (Section 5 of the project specification).
+targets:
+  stefan_front_rel: 0.02        # |front error| / front at each check time
+  mesh_T_peak_K: 0.3            # chosen vs next finer setting
+  mesh_T_swing_rel: 0.03
+  energy_rel: 0.02              # |Q_in - Q_out| / Q_in over the final cycle
+  corner_no_phase_change_max: 0.20   # fraction of corner + centre runs without phase change
+  pool_success_min: 0.95        # fraction of pool runs succeeding and periodic
+  e2_target_rel_rmse: 0.02      # RMSE target as a fraction of the test-set T_peak range
+  e3_gp_coverage: [0.80, 0.97]  # GP 90% interval coverage at N = e3_gate_n
+  e3_gate_n: 64
+  e4_abs_K: 0.5                 # CFD T_peak at the optimum within the GP 95% interval or this

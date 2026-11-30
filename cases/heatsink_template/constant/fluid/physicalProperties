@@ -1,0 +1,45 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered by phs from cases/heatsink_template. Do not edit rendered copies.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      physicalProperties;
+}
+
+// Paraffin, one set of properties for the solid and liquid phases.
+// Constant density: buoyancy enters only through the Boussinesq source of the
+// solidificationMelting fvModel.
+thermoType
+{
+    type            heRhoThermo;
+    mixture         pureMixture;
+    transport       const;
+    thermo          eConst;
+    equationOfState rhoConst;
+    specie          specie;
+    energy          sensibleInternalEnergy;
+}
+
+mixture
+{
+    specie
+    {
+        molWeight       {{ pcm_mol_weight }};
+    }
+    equationOfState
+    {
+        rho             {{ pcm_rho }};
+    }
+    thermodynamics
+    {
+        Cv              {{ pcm_cp }};
+        hf              0;
+    }
+    transport
+    {
+        mu              {{ pcm_mu }};
+        Pr              {{ pcm_prandtl }};
+    }
+}

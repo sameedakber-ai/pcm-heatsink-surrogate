@@ -1,0 +1,68 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered by phs from cases/heatsink_template. Do not edit rendered copies.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      functions;
+}
+
+// Area-average temperature of the heated base surface (solid region).
+baseT
+{
+    type            surfaceFieldValue;
+    libs            ("libfieldFunctionObjects.so");
+    region          solid;
+    writeControl    timeStep;
+    writeInterval   1;
+    select          patch;
+    patch           heater;
+    operation       areaAverage;
+    fields          (T);
+    writeFields     false;
+    log             false;
+}
+
+// Volume-average liquid fraction and temperature of the PCM (fluid region).
+pcmAverages
+{
+    type            volFieldValue;
+    libs            ("libfieldFunctionObjects.so");
+    region          fluid;
+    writeControl    timeStep;
+    writeInterval   1;
+    select          all;
+    operation       volAverage;
+    fields          (phaseChange:alpha1 T);
+    writeFields     false;
+    log             false;
+}
+
+// Volume-average temperature of the aluminium (solid region).
+solidAverages
+{
+    type            volFieldValue;
+    libs            ("libfieldFunctionObjects.so");
+    region          solid;
+    writeControl    timeStep;
+    writeInterval   1;
+    select          all;
+    operation       volAverage;
+    fields          (T);
+    writeFields     false;
+    log             false;
+}
+
+// Heat flows through the heated base and the lid top, for the energy balance.
+solidHeatFlux
+{
+    type            wallHeatFlux;
+    libs            ("libfieldFunctionObjects.so");
+    region          solid;
+    writeControl    timeStep;
+    writeInterval   1;
+    patches         (heater top);
+    objects         ();      // do not write the wallHeatFlux field
+    log             false;
+}

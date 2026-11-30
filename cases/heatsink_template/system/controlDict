@@ -1,0 +1,43 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered by phs from cases/heatsink_template. Do not edit rendered copies.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+application     foamMultiRun;
+
+regionSolvers
+{
+    fluid           fluid;
+    solid           solid;
+}
+
+startFrom       latestTime;
+startTime       0;
+stopAt          endTime;
+endTime         {{ end_time }};
+deltaT          {{ initial_delta_t }};
+
+writeControl    adjustableRunTime;
+writeInterval   {{ write_interval }};
+purgeWrite      {{ purge_write }};
+writeFormat     ascii;
+writePrecision  10;
+writeCompression off;
+timeFormat      general;
+timePrecision   10;
+runTimeModifiable false;
+
+adjustTimeStep  yes;
+maxCo           {{ max_courant }};
+maxDi           {{ max_di }};
+maxDeltaT       {{ max_delta_t }};
+
+functions
+{
+    #include "functions"
+}

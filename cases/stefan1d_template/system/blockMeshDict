@@ -1,0 +1,35 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered by phs from cases/stefan1d_template. Do not edit rendered copies.
+  1D Stefan problem: conduction-only melting of a slab heated at x = 0,
+  single region, gravity zero. Adapted from the author's pcm-bayescal project.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      blockMeshDict;
+}
+
+convertToMeters 1;
+
+vertices
+(
+    (0 0 0) ({{ width }} 0 0) ({{ width }} {{ height }} 0) (0 {{ height }} 0)
+    (0 0 {{ depth }}) ({{ width }} 0 {{ depth }}) ({{ width }} {{ height }} {{ depth }}) (0 {{ height }} {{ depth }})
+);
+
+blocks
+(
+    hex (0 1 2 3 4 5 6 7) ({{ nx }} 1 1) simpleGrading (1 1 1)
+);
+
+boundary
+(
+    wallActive  { type wall; faces ((0 4 7 3)); }
+    wallRight   { type wall; faces ((1 2 6 5)); }
+    frontAndBack
+    {
+        type empty;
+        faces ((0 1 5 4) (3 7 6 2) (0 3 2 1) (4 5 6 7));
+    }
+);

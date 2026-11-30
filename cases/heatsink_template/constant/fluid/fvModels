@@ -1,0 +1,29 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered by phs from cases/heatsink_template. Do not edit rendered copies.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      fvModels;
+}
+
+// Enthalpy-porosity phase change (Voller and Prakash 1987). The liquid fraction
+// is linear in T between Tsol and Tliq; the Carman-Kozeny sink
+// -Cu (1 - f)^2 / (f^3 + q) U acts on the (rho U) momentum equation.
+phaseChange
+{
+    type            solidificationMelting;
+    select          all;
+
+    Tsol            {{ T_sol }};
+    Tliq            {{ T_liq }};
+    alpha1e         0;
+    L               {{ latent_heat }};
+    relax           {{ relax }};
+    thermoMode      thermo;
+    rhoRef          {{ pcm_rho }};
+    beta            {{ pcm_beta }};
+    Cu              {{ Cu }};
+    q               {{ cu_q }};
+}
