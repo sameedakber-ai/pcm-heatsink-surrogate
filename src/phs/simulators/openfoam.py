@@ -18,8 +18,10 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 import shutil
+import signal
 import subprocess
 import time
 from dataclasses import asdict, dataclass
@@ -164,18 +166,30 @@ def heatsink_context(
 
 
 def _bash(cmd: str, cfg: Config, cwd: Path, timeout: float) -> subprocess.CompletedProcess:
+    """Run ``cmd`` in an OpenFOAM environment, in its own process group.
+
+    On timeout the whole group is killed, so that no solver process outlives
+    its driver and writes into a directory that a retry has cleared.
+    """
     full = (
         f"source {cfg.openfoam.bashrc} && "
         f'[ "$WM_PROJECT_VERSION" = "{cfg.openfoam.expected_version}" ] && {cmd}'
     )
-    return subprocess.run(
+    proc = subprocess.Popen(
         ["bash", "-c", full],
         cwd=cwd,
-        timeout=timeout,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        check=False,
+        start_new_session=True,
     )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
 def _time_dirs(case: Path) -> dict[float, Path]:
