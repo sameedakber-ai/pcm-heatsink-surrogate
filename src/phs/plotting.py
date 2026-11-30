@@ -30,6 +30,17 @@ AL_COLOR, PCM_COLOR, LID_COLOR = "#c9ccd1", "#f6e3b4", "#a9aeb6"
 NOTE = "Simulation data: all values come from OpenFOAM 12 runs of the 2D unit cell."
 
 
+def _plain_log(ax: Any, axis: str = "y") -> None:
+    """Log axis with plain decimal tick labels."""
+    from matplotlib.ticker import FuncFormatter, LogLocator
+
+    fmt = FuncFormatter(lambda v, _: f"{v:g}")
+    a = ax.yaxis if axis == "y" else ax.xaxis
+    a.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+    a.set_major_formatter(fmt)
+    a.set_minor_formatter(FuncFormatter(lambda v, _: ""))
+
+
 def style() -> None:
     plt.rcParams.update(
         {
@@ -370,7 +381,8 @@ def fig_verification(e0: dict[str, Any], out: Path, dpi: int) -> list[Path]:
 def fig_learning_curves(e2: dict[str, Any], out: Path, dpi: int) -> list[Path]:
     sizes = np.array(e2["sizes"])
     outs = e2["outputs"]
-    fig, axes = plt.subplots(1, len(outs), figsize=(10.0, 3.8))
+    fig, axes = plt.subplots(1, len(outs), figsize=(10.5, 3.9))
+    fig.subplots_adjust(wspace=0.28)
     for j, o in enumerate(outs):
         ax = axes[j]
         for s, d in e2["strategies"].items():
@@ -382,6 +394,7 @@ def fig_learning_curves(e2: dict[str, Any], out: Path, dpi: int) -> list[Path]:
                 lab += f" (N = {n:.0f})" if np.isfinite(n) else " (target not reached)"
             ax.plot(sizes, d["median"][o], color=c, label=lab)
         ax.set_yscale("log")
+        _plain_log(ax)
         ax.set_xlabel("training runs N")
         unit = "K"
         ax.set_ylabel(f"test RMSE of {o} ({unit})")
@@ -425,6 +438,7 @@ def fig_gp_vs_ensemble(
                 ax.fill_between(sizes, d["q25"], d["q75"], color=c, alpha=0.15, lw=0)
                 ax.plot(sizes, d["median"], "o-", color=c, ms=3.5, label=lab)
         axes[0, j].set_yscale("log")
+        _plain_log(axes[0, j])
         axes[0, j].set_ylabel(f"test RMSE of {o} (K)")
         axes[0, j].set_title(o)
         ax = axes[1, j]
@@ -432,7 +446,7 @@ def fig_gp_vs_ensemble(
         ax.axhspan(*targets_cov, color=AQUA, alpha=0.1, lw=0)
         ax.set_ylabel(f"coverage of {100 * e3['level']:.0f}% interval")
         ax.set_xlabel("training runs N (maximin design)")
-        ax.set_ylim(0, 1.02)
+        ax.set_ylim(0.6, 1.02)
         ax.set_xscale("log", base=2)
         ax.set_xticks(sizes)
         ax.set_xticklabels([str(s) for s in sizes])
@@ -458,8 +472,18 @@ def fig_design_maps(
         cs = ax.contourf(phi, pitch, M.T, levels=20, cmap="viridis")
         ax.contour(phi, pitch, M.T, levels=10, colors="white", linewidths=0.4, alpha=0.6)
         xo, xr = c["x_opt"], c["x_ref"]
-        ax.plot(xo[0], xo[1] * 1e3, "*", color=ORANGE, ms=13, mec="white", label="GP optimum")
-        ax.plot(xr[0], xr[1] * 1e3, "o", color="white", ms=7, mec=INK, label="reference")
+        ax.plot(
+            xo[0],
+            xo[1] * 1e3,
+            "*",
+            color=ORANGE,
+            ms=15,
+            mec="white",
+            label="GP optimum",
+            clip_on=False,
+            zorder=5,
+        )
+        ax.plot(xr[0], xr[1] * 1e3, "o", color="white", ms=7, mec=INK, label="reference", zorder=5)
         txt = f"GP {c['gp_T_peak_opt']:.1f} ± {1.96 * c['gp_sd_opt']:.1f} °C"
         if "cfd_T_peak_opt" in c:
             txt += f"\nCFD {c['cfd_T_peak_opt']:.1f} °C\nref CFD {c['cfd_T_peak_ref']:.1f} °C"
@@ -469,9 +493,33 @@ def fig_design_maps(
         ax.grid(False)
         fig.colorbar(cs, ax=ax, shrink=0.85, label="GP mean T_peak (°C)")
     np.atleast_1d(axes)[0].set_ylabel("fin pitch (mm)")
-    np.atleast_1d(axes)[0].legend(loc="lower right", fontsize=7)
+    np.atleast_1d(axes)[0].legend(loc="lower right", fontsize=7, framealpha=0.8)
     del allv
     return save(fig, out, "fig7_design_maps", dpi, footer_y=-0.06)
+
+
+def fig_phi_tradeoff(e4: dict[str, Any], out: Path, dpi: int) -> list[Path]:
+    """GP T_peak and melt amplitude against phi at the smallest pitch, with CFD checks."""
+    sl = e4["loads"]["phi_slices"]
+    phi = np.array(sl["phi"])
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(8.6, 3.3))
+    fig.subplots_adjust(wspace=0.3)
+    for (D, d), c in zip(sl["by_D"].items(), (BLUE, AQUA, ORANGE), strict=False):
+        a1.plot(phi, d["T_peak"], color=c, label=f"D = {float(D):g}")
+        a2.plot(phi, d["fl_amp"], color=c, label=f"D = {float(D):g}")
+        case = next(k for k in e4["cases"] if abs(k["D"] - float(D)) < 1e-12)
+        if "cfd_T_peak_opt" in case:
+            a1.plot(case["x_opt"][0], case["cfd_T_peak_opt"], "o", color=c, mec=INK, ms=5)
+            a2.plot(case["x_opt"][0], case["cfd_fl_amp_opt"], "o", color=c, mec=INK, ms=5)
+    a1.set_xlabel("PCM volume fraction phi (-)")
+    a1.set_ylabel("T_peak (°C)")
+    a1.set_title(f"GP T_peak at pitch {1e3 * sl['pitch']:g} mm")
+    a2.set_xlabel("PCM volume fraction phi (-)")
+    a2.set_ylabel("liquid-fraction amplitude fl_amp (-)")
+    a2.set_ylim(0, 1.05)
+    a2.set_title("GP melt amplitude over the final cycle")
+    a1.legend(title="q = 80 kW/m²; dots: CFD at optimum", title_fontsize=7)
+    return save(fig, out, "fig7b_phi_tradeoff", dpi, footer_y=-0.08)
 
 
 # ---------------------------------------------------------------- Figure 8

@@ -228,3 +228,8 @@ are recorded so that the reasoning can be checked. Reported results are in
     tests of the best strategy against maximin at the same N and the saving
     in N to target relative to maximin. It is computed from the stored
     curves (`e2_data_efficiency.resummarise`); no curve was rerun.
+34. **Addition (not pre-registered, after the E4 optima were seen): optimum
+    over the whole load box.** All three E4 optima lie at the lower bound of
+    phi. To show whether this holds beyond the three load cases, `e4.json`
+    also stores the GP-optimal (phi, pitch) on a 9 x 9 grid of (q, D) and
+    GP slices of T_peak and fl_amp against phi at the smallest pitch.

@@ -59,6 +59,37 @@ def timing(cfg: Config, gp: GP) -> dict[str, float]:
     return {"gp_eval_batch_s": batch, "gp_eval_single_s": single}
 
 
+def phi_over_loads(cfg: Config, gps: dict[str, GP], n_load: int = 9) -> dict[str, Any]:
+    """Addition (not pre-registered): GP-optimal (phi, pitch) over a grid of loads,
+    and T_peak and fl_amp against phi at the smallest pitch for the E4 loads."""
+    b = cfg.bounds
+    G = grid_points(b[:2], cfg.e4.grid_n // 2 + 1)
+    qs, Ds = np.linspace(*b[2], n_load), np.linspace(*b[3], n_load)
+    phi_opt = np.empty((n_load, n_load))
+    pitch_opt = np.empty((n_load, n_load))
+    for i, q in enumerate(qs):
+        for j, D in enumerate(Ds):
+            X = np.column_stack([G, np.full(len(G), q), np.full(len(G), D)])
+            k = int(np.argmin(gps["T_peak"].predict(X)[0]))
+            phi_opt[i, j], pitch_opt[i, j] = G[k]
+    phis = np.linspace(*b[0], 9)
+    slices = {}
+    for D in cfg.e4.duties:
+        X = np.column_stack([phis, np.full(9, b[1, 0]), np.full(9, cfg.e4.q), np.full(9, D)])
+        slices[str(D)] = {
+            "T_peak": gps["T_peak"].predict(X)[0].tolist(),
+            "fl_amp": gps["fl_amp"].predict(X)[0].tolist(),
+        }
+    return {
+        "q": qs.tolist(),
+        "D": Ds.tolist(),
+        "phi_opt": phi_opt.tolist(),
+        "pitch_opt": pitch_opt.tolist(),
+        "fraction_phi_at_lower_bound": float(np.mean(phi_opt <= b[0, 0] + 1e-12)),
+        "phi_slices": {"phi": phis.tolist(), "pitch": float(b[1, 0]), "by_D": slices},
+    }
+
+
 def run(cfg: Config, paths: Paths, n_workers: int) -> dict[str, Any]:
     gps, n_train = final_gps(cfg, paths)
     gp = gps["T_peak"]
@@ -138,6 +169,7 @@ def run(cfg: Config, paths: Paths, n_workers: int) -> dict[str, Any]:
         "abs_tolerance_K": cfg.targets.e4_abs_K,
         "passed": all(c["passed"] for c in cases),
         "timing": timing(cfg, gp),
+        "loads": phi_over_loads(cfg, gps),
     }
     write_json(paths.result("e4", "e4.json"), result)
     return result

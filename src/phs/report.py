@@ -297,6 +297,8 @@ def make_figures(cfg: Config, paths: Paths, s: dict[str, Any]) -> list[Path]:
     if "e4" in s:
         maps = dict(np.load(paths.result("e4", "maps.npz")))
         made += plotting.fig_design_maps(s["e4"], maps, out, dpi)
+        if "loads" in s["e4"]:
+            made += plotting.fig_phi_tradeoff(s["e4"], out, dpi)
     if "e5" in s:
         made += plotting.fig_sensitivity(s["e5"], PARAM_TEX, out, dpi)
     if "bo" in s:
