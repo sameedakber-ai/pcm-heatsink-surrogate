@@ -62,7 +62,7 @@ the GP was more accurate at every size: test RMSE of T_peak
 N = {{ s.e3.sizes|join(", ") }}, against {{ s.e3.ensemble.T_peak.rmse.median[0]|f2 }},
 {{ s.e3.ensemble.T_peak.rmse.median[1]|f2 }}, {{ s.e3.ensemble.T_peak.rmse.median[2]|f2 }}
 and {{ s.e3.ensemble.T_peak.rmse.median[3]|f2 }} K for the ensemble. At N =
-{{ s.e3.gate.n }} the GP 90% intervals covered {{ s.e3.gate.gp_coverage|pct }} of the
+{{ s.e3.gate.n }} the GP {{ (100 * s.e3.level)|f0 }}% intervals covered {{ s.e3.gate.gp_coverage|pct }} of the
 test points; the ensemble covered {{ s.e3.gate.ensemble_coverage|pct }} with intervals
 {{ (s.e3.ensemble.T_peak.width.median[2] / s.e3.gp.T_peak.width.median[2])|f1 }} times
 wider, so its uncertainty is conservative rather than calibrated at this
@@ -71,34 +71,41 @@ about high-dimensional field surrogates, where deep models are the practical
 choice.
 
 **Design trade-off (E4).** At q = {{ (s.e4.cases[0].q / 1000)|g }} kW/m^2 the GP
-optimum lies at the smallest PCM fraction and the smallest pitch of the box
-(phi = {{ s.e4.cases[0].x_opt[0]|g }}, pitch = {{ (1000 * s.e4.cases[0].x_opt[1])|g }} mm)
-for all three duty cycles. Fresh CFD runs at the optima agree with the GP
-within {{ s.e4.cases|map(attribute="cfd_minus_gp_K")|map("abs")|max|f2 }} K and are
+optimum lies at the smallest PCM fraction of the box, phi =
+{{ s.e4.cases[0].x_opt[0]|g }}, for all three duty cycles. The pitch at the optimum is
+immaterial: the GP put it at the lower bound ({{ (1000 * s.e4.cases[0].x_opt[1])|g }} mm),
+and the {{ s.bo.n_phi_low }} fresh CFD runs of the Bayesian optimisation at phi
+close to {{ s.e4.cases[0].x_opt[0]|g }} spread over pitches from
+{{ (1000 * s.bo.phi_low_pitch_range[0])|f1 }} to {{ (1000 * s.bo.phi_low_pitch_range[1])|f1 }} mm with
+T_peak within {{ s.bo.phi_low_T_range_K|f2 }} K. Fresh CFD runs at the GP optima
+agree with the GP within
+{{ s.e4.cases|map(attribute="cfd_minus_gp_K")|map("abs")|max|f2 }} K and are
 {{ s.e4.cases[0].improvement_K|f1 }}, {{ s.e4.cases[1].improvement_K|f1 }} and
 {{ s.e4.cases[2].improvement_K|f1 }} K cooler than the reference design (phi =
 {{ s.e4.cases[0].x_ref[0]|g }}, pitch = {{ (1000 * s.e4.cases[0].x_ref[1])|g }} mm) for
-D = {{ s.e4.cases[0].D|g }}, {{ s.e4.cases[1].D|g }} and {{ s.e4.cases[2].D|g }}. The optimal
-PCM fraction therefore does not shift with the duty cycle in this load box;
-on a 9 x 9 grid of (q, D) covering the box the GP optimum is at the lower
-bound of phi everywhere ({{ s.e4.loads.fraction_phi_at_lower_bound|pct }} of the grid). The
-melt data show why: at the optima the PCM-average liquid fraction swings by
-{{ s.e4.cases[0].cfd_fl_amp_opt|f2 }}, {{ s.e4.cases[1].cfd_fl_amp_opt|f2 }} and
-{{ s.e4.cases[2].cfd_fl_amp_opt|f2 }} over a cycle and never reaches 1, so the latent
-capacity is not exhausted even with the least PCM. The limit is the rate at
-which heat reaches the PCM through the fin and the low-conductivity paraffin,
-not the amount of PCM. Replacing PCM by aluminium lowers the conduction
-resistance of the fin, L / (k (1 - phi)) per unit base area, and the penalty
-for more PCM grows with the duty cycle because the mean heat flow q D must
-pass through the fin: along the GP slice at the smallest pitch, raising phi
-from {{ s.e4.loads.phi_slices.phi[0]|g }} to {{ s.e4.loads.phi_slices.phi[-1]|g }} raises T_peak by
+D = {{ s.e4.cases[0].D|g }}, {{ s.e4.cases[1].D|g }} and {{ s.e4.cases[2].D|g }}.
+
+The optimal PCM fraction therefore does not shift with the duty cycle in
+this load box. On a 9 x 9 grid of (q, D) covering the box the GP optimum is at
+the lower bound of phi everywhere ({{ s.e4.loads.fraction_phi_at_lower_bound|pct }} of the
+grid). The melt data point to the reason: at the optima the PCM-average
+liquid fraction swings by {{ s.e4.cases[0].cfd_fl_amp_opt|f2 }},
+{{ s.e4.cases[1].cfd_fl_amp_opt|f2 }} and {{ s.e4.cases[2].cfd_fl_amp_opt|f2 }} over a cycle
+without reaching 1, so even the smallest PCM volume is not used up. What
+limits the buffering is the rate at which heat reaches the low-conductivity
+paraffin, not the amount of it. Replacing PCM by aluminium lowers the
+conduction resistance of the fin, L / (k (1 - phi)) per unit base area, and
+the penalty for more PCM grows with the duty cycle because the mean heat
+flow q D has to pass through the fin: along the GP slice at the smallest
+pitch, raising phi from {{ s.e4.loads.phi_slices.phi[0]|g }} to
+{{ s.e4.loads.phi_slices.phi[-1]|g }} raises T_peak by
 {{ (s.e4.loads.phi_slices.by_D["0.25"].T_peak[-1] - s.e4.loads.phi_slices.by_D["0.25"].T_peak[0])|f0 }} K
 at D = {{ s.e4.cases[0].D|g }} and by
 {{ (s.e4.loads.phi_slices.by_D["0.75"].T_peak[-1] - s.e4.loads.phi_slices.by_D["0.75"].T_peak[0])|f0 }} K
-at D = {{ s.e4.cases[2].D|g }} (Figure 7b). A PCM-rich optimum would require loads
-under which the PCM melts completely in each pulse, which this box does not
-contain. The pitch hardly matters, since the fin resistance per unit base
-area does not depend on it (next paragraph).
+at D = {{ s.e4.cases[2].D|g }} (Figure 7b). A shift towards more PCM is expected
+where the latent capacity, not the heat path, limits the buffering, for
+example with longer pulses or a more conductive PCM composite; such loads
+were not simulated here.
 
 ![Design maps](results/figures/fig7_design_maps.png)
 
@@ -121,7 +128,7 @@ pool-based optimum ({{ s.bo.bo_minus_pool_K|f2 }} K difference).
 
 **Cost.** A pool run took {{ s.timing.cfd_mean_s|f0 }} s of wall time on average;
 one GP evaluation takes {{ (1000 * s.timing.gp_eval_single_s)|f2 }} ms, about
-{{ s.timing.speedup_single|sci }} times faster.
+{{ s.timing.speedup_single|sci10 }} times faster.
 
 ## What was done
 
@@ -157,7 +164,7 @@ is in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
 ## Reproduce
 
-Prerequisites: Linux (tested on Ubuntu 24.04 under WSL2), OpenFOAM 12 from
+Prerequisites: Linux (tested on Ubuntu `24.04` under WSL2), OpenFOAM 12 from
 openfoam.org at `/opt/openfoam12` (only needed to rerun CFD), and
 [uv](https://docs.astral.sh/uv/). Python and all packages are pinned in
 `uv.lock`.

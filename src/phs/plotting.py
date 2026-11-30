@@ -272,41 +272,42 @@ def fig_snapshots(snaps: list[dict[str, Any]], out: Path, dpi: int) -> list[Path
 
 
 def fig_base_temperature(e0: dict[str, Any], D: float, out: Path, dpi: int) -> list[Path]:
+    """Final-cycle base temperature with and without latent heat; the marked T_peak
+    and T_swing are the reported values (extrema of the native samples)."""
     s = e0["latent_sanity"]
     ph = np.array(s["phase"])
     Tp, T0 = np.array(s["T_base_pcm"]), np.array(s["T_base_no_latent"])
-    fig, ax = plt.subplots(figsize=(6.2, 3.4))
+    fig, ax = plt.subplots(figsize=(6.6, 3.6))
     ax.axvspan(0, D, color=YELLOW, alpha=0.12, lw=0, label="heater on")
+    ax.plot(ph, T0, color=MUTED, ls="--", label="latent heat negligible (L = 0 check)")
     ax.plot(ph, Tp, color=ORANGE, label="with PCM latent heat")
-    ax.plot(ph, T0, color=MUTED, ls="--", label="latent heat set to zero (L = 0)")
-    for T, c in ((Tp, ORANGE), (T0, MUTED)):
-        i, j = int(np.argmax(T)), int(np.argmin(T))
+    rows = (
+        (s["T_peak_no_latent_C"], s["T_swing_no_latent_K"], MUTED, 0.60, "L = 0"),
+        (s["T_peak_pcm_C"], s["T_swing_pcm_K"], ORANGE, 0.53, "PCM"),
+    )
+    for peak, swing, c, xa, lab in rows:
         ax.annotate(
-            "",
-            (ph[i] + 0.02, T[j]),
-            (ph[i] + 0.02, T[i]),
-            arrowprops={"arrowstyle": "<->", "color": c},
+            "", (xa, peak - swing), (xa, peak), arrowprops={"arrowstyle": "<->", "color": c}
         )
+        ax.plot([D - 0.01, xa], [peak, peak], color=c, lw=0.6, ls=":")
         ax.text(
-            ph[i] + 0.035,
-            (T[i] + T[j]) / 2,
-            f"T_swing = {T[i] - T[j]:.1f} K",
+            xa + 0.012,
+            peak - 0.5 * swing + (3 if lab == "L = 0" else -3),
+            f"{lab}: T_peak {peak:.1f} °C\nT_swing {swing:.1f} K",
             color=c,
-            fontsize=7.5,
+            fontsize=7,
             va="center",
         )
-        ax.plot(ph[i], T[i], "o", color=c, ms=4)
-        ax.text(ph[i], T[i] + 1.5, f"T_peak = {T[i]:.1f} °C", color=c, fontsize=7.5, ha="center")
     ax2 = ax.twinx()
     ax2.plot(ph, s["fl_pcm"], color=BLUE, lw=1.0, alpha=0.8)
-    ax2.set_ylabel("PCM liquid fraction (-)", color=BLUE)
+    ax2.set_ylabel("PCM liquid fraction (-), with PCM", color=BLUE)
     ax2.set_ylim(0, 1.05)
     ax2.grid(False)
     ax2.spines["right"].set_visible(True)
     ax.set_xlabel("phase t/P in the final cycle (-)")
     ax.set_ylabel("base-average temperature (°C)")
     ax.set_xlim(0, 1)
-    ax.legend(loc="upper right", fontsize=7)
+    ax.legend(loc="lower left", fontsize=7, bbox_to_anchor=(0.0, 0.0))
     ax.set_title("Base temperature over the final cycle, mid-range design")
     return save(fig, out, "fig3_base_temperature", dpi)
 
@@ -342,27 +343,35 @@ def fig_verification(e0: dict[str, Any], out: Path, dpi: int) -> list[Path]:
 
     ax = axes[1]
     mt = e0["mesh_time"]
-    labels, Tp, Ts = [], [], []
-    for row in mt["table"].values():
-        if row["ok"]:
-            labels.append(f"{row['mesh']}\n{row['time']} dt")
-            Tp.append(row["T_peak"])
-            Ts.append(row["T_swing"])
-    xs = np.arange(len(labels))
-    ax.bar(xs - 0.2, Tp, 0.4, color=ORANGE, label="T_peak (°C)")
-    ax.bar(xs + 0.2, Ts, 0.4, color=BLUE, label="T_swing (K)")
-    for x, a, b in zip(xs, Tp, Ts, strict=True):
-        ax.text(x - 0.2, a + 1, f"{a:.2f}", ha="center", fontsize=6, rotation=90, va="bottom")
-        ax.text(x + 0.2, b + 1, f"{b:.2f}", ha="center", fontsize=6, rotation=90, va="bottom")
-    ax.set_xticks(xs)
-    ax.set_xticklabels(labels, fontsize=6.5)
-    ax.set_ylim(0, max(Tp) * 1.35)
-    chosen = mt["cheapest_passing"]
-    ttl = "(b) mesh and time step"
-    if chosen:
-        ttl += f": {chosen['mesh']}, {chosen['time']} dt"
-    ax.set_title(ttl)
-    ax.legend(loc="upper left", fontsize=7, ncol=2)
+    meshes = ["coarse", "medium", "fine"]
+    tol = mt["tolerance_T_peak_K"]
+    prod = mt["production"]
+    ref = mt["table"][f"{prod['mesh']}/{prod['time']}"]["T_peak_mean"]
+    ax.axhspan(ref - tol, ref + tol, color=AQUA, alpha=0.12, lw=0, label=f"production ± {tol:g} K")
+    markers = {"large": ("s", BLUE), "small": ("o", ORANGE), "smaller": ("^", PURPLE)}
+    for t, (mk, c) in markers.items():
+        rows = [(i, mt["table"].get(f"{m}/{t}")) for i, m in enumerate(meshes)]
+        rows = [(i, r) for i, r in rows if r is not None and r["ok"]]
+        if not rows:
+            continue
+        xs = np.array([i for i, _ in rows]) + {"large": -0.08, "small": 0.0, "smaller": 0.08}[t]
+        ax.errorbar(
+            xs,
+            [r["T_peak_mean"] for _, r in rows],
+            [r["T_peak_sd"] for _, r in rows],
+            fmt=mk + "-",
+            color=c,
+            ms=4,
+            capsize=2,
+            lw=1,
+            label=f"{t} time step",
+        )
+    ax.set_xticks(range(len(meshes)))
+    ax.set_xticklabels(meshes)
+    ax.set_xlabel("mesh")
+    ax.set_ylabel(f"T_peak, mean of last {mt['averaged_last']} cycles (°C)")
+    ax.set_title(f"(b) mesh and time step (chosen: {prod['mesh']}, {prod['time']})")
+    ax.legend(loc="lower left", fontsize=6.5)
 
     ax = axes[2]
     en = e0["energy"]

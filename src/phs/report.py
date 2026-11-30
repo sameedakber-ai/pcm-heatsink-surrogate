@@ -250,6 +250,19 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
     if e5:
         s["e5"] = e5
     if bo:
+        lo = cfg.bounds[0, 0]
+        near = [
+            h
+            for h in bo["history"]
+            if h["converged"] and h["x"][0] <= lo + 0.01 * (cfg.bounds[0, 1] - lo)
+        ]
+        if near:
+            bo = dict(bo)
+            bo["n_phi_low"] = len(near)
+            bo["phi_low_pitch_range"] = [min(h["x"][1] for h in near), max(h["x"][1] for h in near)]
+            bo["phi_low_T_range_K"] = max(h["T_peak"] for h in near) - min(
+                h["T_peak"] for h in near
+            )
         s["bo"] = bo
     if e1 and e4:
         cfd_mean = e1["wall_time_mean_s"]
@@ -344,6 +357,9 @@ def _env() -> jinja2.Environment:
     env.filters["pct"] = lambda v: "n/a" if v is None or not math.isfinite(v) else f"{100 * v:.0f}%"
     env.filters["p"] = lambda v: "n/a" if v is None else (f"{v:.1e}" if v < 1e-3 else f"{v:.3f}")
     env.filters["sci"] = lambda v: f"{v:.1e}"
+    env.filters["sci10"] = lambda v: (
+        f"{v / 10 ** math.floor(math.log10(v)):.1f} x 10^{math.floor(math.log10(v))}"
+    )
     return env
 
 
@@ -387,7 +403,7 @@ def run(cfg: Config, paths: Paths) -> dict[str, Any]:
 
 # Result-like numbers typed into a template outside a placeholder: decimals,
 # percentages, and numbers followed by a temperature unit.
-NUM_RE = re.compile(r"(?<![\w.])\d+\.\d+|(?<![\w.])\d+(?:\.\d+)?\s*(?:%|K\b|°C|degC)")
+NUM_RE = re.compile(r"(?<![\w.^])\d+\.\d+|(?<![\w.^])\d+(?:\.\d+)?\s*(?:%|K\b|°C|degC)")
 
 
 def check_docs(paths: Paths) -> list[str]:

@@ -91,7 +91,7 @@ T_swing {{ s.e1.T_swing_range[0]|f1 }} to {{ s.e1.T_swing_range[1]|f1 }} K.
 
 ## E2 data efficiency
 
-Target RMSE(T_peak) = {{ s.e2.target_rmse|f3 }} K (2% of the test range
+Target RMSE(T_peak) = {{ s.e2.target_rmse|f3 }} K ({{ (100 * s.targets.e2_target_rel_rmse)|g }}% of the test range
 {{ s.e2.test_range|f2 }} K). Pool {{ s.e2.n_pool }} runs, test {{ s.e2.n_test }} runs,
 {{ s.e2.n_seeds }} seeds, N from {{ s.e2.sizes[0] }} to {{ s.e2.n_max }}.
 
@@ -134,7 +134,7 @@ Medians over seeds; {{ (100 * s.e3.level)|f0 }}% central intervals.
 
 Final GPs on {{ s.e4.n_train }} runs. q = {{ (s.e4.cases[0].q / 1000)|g }} kW/m^2.
 
-| D | phi* | pitch* (mm) | GP T_peak (degC) | GP 95% half-width (K) | CFD T_peak (degC) | CFD reference (degC) | Improvement (K) | CFD fl_amp at optimum | CFD fl_amp reference | Gate |
+| D | phi* | pitch* (mm) | GP T_peak (degC) | GP {{ (100 * s.e4.interval_level)|f0 }}% half-width (K) | CFD T_peak (degC) | CFD reference (degC) | Improvement (K) | CFD fl_amp at optimum | CFD fl_amp reference | Gate |
 |---|---|---|---|---|---|---|---|---|---|---|
 {% for c in s.e4.cases %}
 | {{ c.D|g }} | {{ c.x_opt[0]|f3 }} | {{ (1000 * c.x_opt[1])|f2 }} | {{ c.gp_T_peak_opt|f2 }} | {{ (1.96 * c.gp_sd_opt)|f2 }} | {{ c.cfd_T_peak_opt|f2 }} | {{ c.cfd_T_peak_ref|f2 }} | {{ c.improvement_K|f2 }} | {{ c.cfd_fl_amp_opt|f3 }} | {{ c.cfd_fl_amp_ref|f3 }} | {{ "pass" if c.passed else "FAIL" }} |

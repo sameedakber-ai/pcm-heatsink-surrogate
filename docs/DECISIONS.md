@@ -240,3 +240,15 @@ are recorded so that the reasoning can be checked. Reported results are in
     answered those repeats without new CFD; the exclusion makes every
     iteration a fresh run. Runs that do not reach the periodic steady state
     are kept in the history but left out of the BO GP, as in the pool.
+
+## Run times
+
+36. **Measured wall times are upper bounds.** About the first half of the
+    pool ran while two fine-mesh E0 runs used the same 4-thread CPU (five
+    solver processes on four threads), and the machine was suspended once
+    during the campaign. The suspend made two fine-mesh runs exceed their
+    time limit; their retries then collided with a solver process that had
+    survived the timeout, which led to the process-group fix in
+    `simulators/openfoam.py` (`_bash`) and a longer limit (7200 s) for these
+    one-off runs. No pool run failed. Total pool wall time: 4.6 h of solver
+    time on 3 workers, under 2 h elapsed excluding the suspend.
