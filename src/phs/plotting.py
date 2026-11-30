@@ -13,7 +13,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.tri as mtri
 import numpy as np
 from matplotlib.patches import Rectangle
 
@@ -185,45 +184,54 @@ def fig_geometry(geo: Any, period: float, D: float, h: float, out: Path, dpi: in
 # ---------------------------------------------------------------- Figure 2
 
 
-def _region_tri(xy: np.ndarray, pcm_box: tuple[float, float, float, float] | None):
-    tri = mtri.Triangulation(xy[:, 0], xy[:, 1])
-    if pcm_box is not None:
-        x0, x1, y0, y1 = pcm_box
-        c = xy[tri.triangles].mean(axis=1)
-        tri.set_mask((c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 1] > y0) & (c[:, 1] < y1))
-    return tri
+def _cell_boxes(xy: np.ndarray, geo: Any, counts: Any) -> np.ndarray:
+    """(n, 4, 2) corners in mm of the uniform-block cells whose centres are ``xy`` (m)."""
+    x, y = xy[:, 0], xy[:, 1]
+    eps = 1e-9
+    dx = np.where(x < geo.xf - eps, geo.xf / counts.nx_fin, geo.gap_half / counts.nx_pcm)
+    dy = np.select(
+        [y < geo.yb - eps, y > geo.H + eps],
+        [geo.yb / counts.ny_base, (geo.Ht - geo.H) / counts.ny_lid],
+        default=(geo.H - geo.yb) / counts.ny_fin,
+    )
+    x0, x1, y0, y1 = x - dx / 2, x + dx / 2, y - dy / 2, y + dy / 2
+    return 1e3 * np.stack(
+        [np.column_stack(c) for c in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))], axis=1
+    )
 
 
 def fig_snapshots(snaps: list[dict[str, Any]], out: Path, dpi: int) -> list[Path]:
     """Temperature and liquid fraction at the final-cycle writes for two designs.
 
-    Each entry of ``snaps`` holds: label, geo (CellGeometry), and the arrays of a
-    snapshot ``.npz`` (phases, solid_xy, fluid_xy, T_solid, T_fluid, alpha).
+    Each entry of ``snaps`` holds: label, geo (CellGeometry), counts
+    (MeshCounts), and the arrays of a snapshot ``.npz`` (phases, solid_xy,
+    fluid_xy, T_solid, T_fluid, alpha).
     """
+    from matplotlib.collections import PolyCollection
+    from matplotlib.colors import LinearSegmentedColormap, Normalize
+
     n_t = len(snaps[0]["phases"])
     fig, axes = plt.subplots(
-        len(snaps), 2 * n_t, figsize=(1.05 * 2 * n_t + 1.2, 3.6 * len(snaps)), squeeze=False
+        len(snaps), 2 * n_t, figsize=(0.95 * 2 * n_t + 1.6, 3.9 * len(snaps)), squeeze=False
     )
-    fig.subplots_adjust(wspace=0.12, hspace=0.35)
+    fig.subplots_adjust(wspace=0.08, hspace=0.25, right=0.86)
     Tmin = min(min(s["T_solid"].min(), s["T_fluid"].min()) for s in snaps)
     Tmax = max(max(s["T_solid"].max(), s["T_fluid"].max()) for s in snaps)
-    levels = np.linspace(Tmin, Tmax, 41)
+    tnorm, anorm = Normalize(Tmin, Tmax), Normalize(0.0, 1.0)
+    tcmap = plt.get_cmap("inferno")
+    acmap = LinearSegmentedColormap.from_list("melt", [PCM_COLOR, BLUE])
     for r, s in enumerate(snaps):
-        g = s["geo"]
-        sxy, fxy = s["solid_xy"] * 1e3, s["fluid_xy"] * 1e3
-        box = (g.xf * 1e3, g.W * 1e3 + 1e-9, g.yb * 1e3, g.H * 1e3)
-        ts = _region_tri(sxy, box)
-        tf = _region_tri(fxy, None)
+        g, c = s["geo"], s["counts"]
+        bs, bf = _cell_boxes(s["solid_xy"], g, c), _cell_boxes(s["fluid_xy"], g, c)
         for k in range(n_t):
             axT, axA = axes[r, 2 * k], axes[r, 2 * k + 1]
-            cT = axT.tricontourf(ts, s["T_solid"][k], levels=levels, cmap="inferno")
-            axT.tricontourf(tf, s["T_fluid"][k], levels=levels, cmap="inferno")
-            axT.tricontour(tf, s["alpha"][k], levels=[0.5], colors="white", linewidths=0.8)
-            cA = axA.tricontourf(tf, s["alpha"][k], levels=np.linspace(0, 1, 21), cmap="Blues")
-            axA.add_patch(Rectangle((0, 0), g.W * 1e3, g.yb * 1e3, fc=AL_COLOR, ec="none"))
-            axA.add_patch(Rectangle((0, 0), g.xf * 1e3, g.Ht * 1e3, fc=AL_COLOR, ec="none"))
-            axA.add_patch(
-                Rectangle((0, g.H * 1e3), g.W * 1e3, (g.Ht - g.H) * 1e3, fc=AL_COLOR, ec="none")
+            for boxes, vals in ((bs, s["T_solid"][k]), (bf, s["T_fluid"][k])):
+                axT.add_collection(
+                    PolyCollection(boxes, facecolors=tcmap(tnorm(vals)), edgecolors="none")
+                )
+            axA.add_collection(PolyCollection(bs, facecolors=AL_COLOR, edgecolors="none"))
+            axA.add_collection(
+                PolyCollection(bf, facecolors=acmap(anorm(s["alpha"][k])), edgecolors="none")
             )
             for ax in (axT, axA):
                 ax.set_aspect("equal")
@@ -232,14 +240,21 @@ def fig_snapshots(snaps: list[dict[str, Any]], out: Path, dpi: int) -> list[Path
                 ax.set_xticks([])
                 ax.set_yticks([])
                 ax.grid(False)
-            axT.set_title(f"T, t/P={s['phases'][k]:.2f}", fontsize=7, fontweight="normal")
-            axA.set_title(f"f_l, t/P={s['phases'][k]:.2f}", fontsize=7, fontweight="normal")
+                for sp in ax.spines.values():
+                    sp.set_visible(False)
+            axT.set_title(f"T\nt/P = {s['phases'][k]:.2f}", fontsize=7, fontweight="normal")
+            axA.set_title(f"f_l\nt/P = {s['phases'][k]:.2f}", fontsize=7, fontweight="normal")
         axes[r, 0].set_ylabel(s["label"], fontsize=8)
-    fig.colorbar(cT, ax=axes[:, 0::2].ravel().tolist(), shrink=0.6, pad=0.01, label="T (°C)")
-    fig.colorbar(
-        cA, ax=axes[:, 1::2].ravel().tolist(), shrink=0.6, pad=0.04, label="liquid fraction (-)"
+    caxT = fig.add_axes((0.88, 0.55, 0.015, 0.33))
+    caxA = fig.add_axes((0.88, 0.12, 0.015, 0.33))
+    fig.colorbar(plt.cm.ScalarMappable(tnorm, tcmap), cax=caxT, label="T (°C)")
+    fig.colorbar(plt.cm.ScalarMappable(anorm, acmap), cax=caxA, label="liquid fraction (-)")
+    fig.suptitle(
+        "Final cycle, q = 80 kW/m², D = 0.5 (heater on for t/P < 0.5); grey: aluminium",
+        fontsize=8.5,
+        y=0.99,
     )
-    return save(fig, out, "fig2_snapshots", dpi, footer_y=0.04)
+    return save(fig, out, "fig2_snapshots", dpi, footer_y=0.03)
 
 
 # ---------------------------------------------------------------- Figure 3

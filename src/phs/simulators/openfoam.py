@@ -463,11 +463,17 @@ class HeatSinkSimulator:
         solid_xy = parse_vector_field((d0 / "solid/C").read_text())[:, :2]
         fluid_xy = parse_vector_field((d0 / "fluid/C").read_text())[:, :2]
         T_s, T_f, al = [], [], []
+
+        def field(path: Path, n: int) -> np.ndarray:
+            v = parse_scalar_field(path.read_text())
+            return np.full(n, v[0]) if v.size == 1 else v  # "uniform" fields
+
+        n_s, n_f = len(solid_xy), len(fluid_xy)
         for t in times:
             d = dirs[t]
-            T_s.append(parse_scalar_field((d / "solid/T").read_text()) - KELVIN_OFFSET)
-            T_f.append(parse_scalar_field((d / "fluid/T").read_text()) - KELVIN_OFFSET)
-            al.append(parse_scalar_field((d / f"fluid/{FIELD_ALPHA}").read_text()))
+            T_s.append(field(d / "solid/T", n_s) - KELVIN_OFFSET)
+            T_f.append(field(d / "fluid/T", n_f) - KELVIN_OFFSET)
+            al.append(field(d / f"fluid/{FIELD_ALPHA}", n_f))
         out = self._snapshot_path(key)
         out.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(

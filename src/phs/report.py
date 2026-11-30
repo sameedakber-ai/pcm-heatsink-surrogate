@@ -21,7 +21,7 @@ import pandas as pd
 from phs import plotting
 from phs.config import Config, to_dict
 from phs.experiments.common import Paths, read_json, write_json
-from phs.geometry import cell_geometry
+from phs.geometry import cell_geometry, mesh_counts
 
 log = logging.getLogger(__name__)
 
@@ -285,6 +285,7 @@ def make_figures(cfg: Config, paths: Paths, s: dict[str, Any]) -> list[Path]:
         if p.exists():
             d = dict(np.load(p))
             d["geo"] = cell_geometry(x[0], x[1], cfg.geometry)
+            d["counts"] = mesh_counts(d["geo"], cfg.mesh.levels[cfg.mesh.production], cfg.mesh)
             d["label"] = f"phi = {x[0]:g}, pitch = {x[1] * 1e3:g} mm"
             snaps.append(d)
     if len(snaps) == len(cfg.snapshots.designs):
