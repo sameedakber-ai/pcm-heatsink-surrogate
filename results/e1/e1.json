@@ -1,0 +1,56 @@
+{
+  "n_runs": 220,
+  "n_train": 160,
+  "n_test": 60,
+  "n_failed": 0,
+  "n_not_converged": 3,
+  "n_usable_train": 158,
+  "n_usable_test": 59,
+  "success_fraction": 0.9863636363636363,
+  "gate_min": 0.95,
+  "passed": true,
+  "fraction_phase_change": 1.0,
+  "wall_time_total_h": 4.644159551053344,
+  "wall_time_mean_s": 75.99533810814563,
+  "wall_time_median_s": 45.76272894899739,
+  "wall_time_max_s": 657.1126328359969,
+  "n_cycles_mean": 3.422727272727273,
+  "energy_rel_max_abs": 0.01228446043042373,
+  "T_peak_range": [
+    62.472797240000034,
+    152.12136776
+  ],
+  "T_swing_range": [
+    35.809698670000046,
+    116.27609383999999
+  ],
+  "fl_amp_range": [
+    0.094904889922,
+    1.0
+  ],
+  "failures": [],
+  "snapshots": [
+    {
+      "x": [
+        0.55,
+        0.008,
+        80000.0,
+        0.5
+      ],
+      "key": "4b4f2795af8497ea",
+      "T_peak": 74.72619593000002,
+      "fl_amp": 0.64938940183
+    },
+    {
+      "x": [
+        0.85,
+        0.008,
+        80000.0,
+        0.5
+      ],
+      "key": "fab5c43ec94b77e3",
+      "T_peak": 112.49645631000004,
+      "fl_amp": 0.886821926797
+    }
+  ]
+}
