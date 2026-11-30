@@ -221,3 +221,10 @@ are recorded so that the reasoning can be checked. Reported results are in
     epochs, patience 200 epochs, variance floor 1e-6 in standardised units,
     double precision. Members differ in initialisation and validation split.
 32. **E4 load: q = 80 kW/m^2** (centre of the adjusted q range, item 17).
+33. **Addition (not pre-registered, computed after the E2 results were seen):
+    the best strategy against maximin.** The specification compares each
+    strategy with random. Because maximin is the natural non-adaptive
+    baseline in a 4D box, `results/e2/e2.json` also reports paired Wilcoxon
+    tests of the best strategy against maximin at the same N and the saving
+    in N to target relative to maximin. It is computed from the stored
+    curves (`e2_data_efficiency.resummarise`); no curve was rerun.

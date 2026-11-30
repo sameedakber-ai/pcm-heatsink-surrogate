@@ -146,7 +146,31 @@ def summarise(
                 "n_better": int(np.sum(d < 0)),
                 "p_value": p,
             }
+    # Addition to the specification (not pre-registered): best strategy against maximin.
+    vs_maximin: dict[str, Any] = {}
+    if best != "maximin" and "maximin" in rmse:
+        for n in cfg.e2.wilcoxon_at:
+            idx = np.flatnonzero(sizes == n)
+            if idx.size == 0:
+                continue
+            i = int(idx[0])
+            a, b = rmse[best][:, i, 0], rmse["maximin"][:, i, 0]
+            vs_maximin[str(n)] = {
+                "median_rmse_best": float(np.median(a)),
+                "median_rmse_maximin": float(np.median(b)),
+                "n_better": int(np.sum(a < b)),
+                "p_value": math.nan if np.allclose(a, b) else float(wilcoxon(a, b).pvalue),
+            }
+        nb = np.array(per[best]["n_to_target_per_seed"])
+        nm = np.array(per["maximin"]["n_to_target_per_seed"])
+        vs_maximin["n_to_target_saving_pct"] = (
+            (per["maximin"]["n_to_target_median"] - per[best]["n_to_target_median"])
+            / per["maximin"]["n_to_target_median"]
+            * 100.0
+        )
+        vs_maximin["n_to_target_seeds_fewer"] = int(np.sum(nb < nm))
     return {
+        "best_vs_maximin": vs_maximin,
         "sizes": sizes.tolist(),
         "outputs": outs,
         "target_rmse": target,
@@ -157,6 +181,21 @@ def summarise(
         "wilcoxon": tests,
         "n_seeds": int(next(iter(rmse.values())).shape[0]),
     }
+
+
+def resummarise(cfg: Config, paths: Paths) -> dict[str, Any]:
+    """Recompute e2.json from the stored curves and target (no refitting)."""
+    old = read_json(paths.result("e2", "e2.json"))
+    tgt = read_json(paths.result("e2", "target.json"))
+    z = np.load(paths.result("e2", "curves.npz"))
+    rmse = {s: z[f"rmse_{s}"] for s in cfg.e2.strategies}
+    summary = summarise(
+        cfg, z["sizes"], rmse, tgt["target_rmse"], tgt["test_range"], old["outputs"]
+    )
+    for k in ("n_pool", "n_test", "n_max"):
+        summary[k] = old[k]
+    write_json(paths.result("e2", "e2.json"), summary)
+    return summary
 
 
 def load(paths: Paths) -> dict[str, Any]:
