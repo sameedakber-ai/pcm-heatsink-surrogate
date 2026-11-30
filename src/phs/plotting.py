@@ -73,39 +73,57 @@ def save(
 
 
 def fig_geometry(geo: Any, period: float, D: float, h: float, out: Path, dpi: int) -> list[Path]:
-    """Unit-cell schematic with boundary conditions and dimensions (mm)."""
-    mm = 1e3
-    W, xf, yb, H, Ht = geo.W * mm, geo.xf * mm, geo.yb * mm, geo.H * mm, geo.Ht * mm
+    """Unit-cell schematic with boundary conditions and dimensions (x stretched 3 times)."""
+    sx, mm = 3.0, 1e3
+    W, xf = geo.W * mm * sx, geo.xf * mm * sx
+    yb, H, Ht = geo.yb * mm, geo.H * mm, geo.Ht * mm
     fig, (ax, axq) = plt.subplots(
-        1, 2, figsize=(7.2, 5.0), gridspec_kw={"width_ratios": [1.25, 1.0], "wspace": 0.45}
+        1, 2, figsize=(8.0, 5.2), gridspec_kw={"width_ratios": [1.4, 1.0], "wspace": 0.35}
     )
     ax.grid(False)
     ax.add_patch(Rectangle((0, 0), W, yb, fc=AL_COLOR, ec=INK, lw=0.8))
     ax.add_patch(Rectangle((0, yb), xf, H - yb, fc=AL_COLOR, ec=INK, lw=0.8))
     ax.add_patch(Rectangle((xf, yb), W - xf, H - yb, fc=PCM_COLOR, ec=INK, lw=0.8))
     ax.add_patch(Rectangle((0, H), W, Ht - H, fc=LID_COLOR, ec=INK, lw=0.8))
-    ax.text(xf / 2, (yb + H) / 2, "fin\n(Al)", ha="center", va="center", fontsize=7, rotation=90)
     ax.text((xf + W) / 2, (yb + H) / 2, "PCM\n(paraffin)", ha="center", va="center", fontsize=8)
     ax.text(W / 2, yb / 2, "base (Al)", ha="center", va="center", fontsize=7)
+    arrow = {"arrowstyle": "-", "color": MUTED, "lw": 0.7}
+    ax.annotate(
+        "fin (Al)",
+        (xf / 2, yb + 0.7 * (H - yb)),
+        (W + 6, yb + 0.7 * (H - yb)),
+        fontsize=7,
+        va="center",
+        arrowprops=arrow,
+    )
     ax.annotate(
         "lid (Al)",
-        (W * 0.75, (H + Ht) / 2),
-        (W * 1.25, Ht + 1.5),
+        (0.8 * W, (H + Ht) / 2),
+        (W + 6, H - 1.0),
         fontsize=7,
-        arrowprops={"arrowstyle": "-", "color": MUTED},
+        va="center",
+        arrowprops=arrow,
     )
-    for yy in np.linspace(0.2, 0.8, 4) * W:
-        ax.annotate("", (yy, 0), (yy, -2.2), arrowprops={"arrowstyle": "->", "color": ORANGE})
-    ax.text(W / 2, -3.0, "heat flux q(t) (square wave)", ha="center", va="top", color=ORANGE)
+    for xx in np.linspace(0.15, 0.85, 5) * W:
+        ax.annotate("", (xx, 0), (xx, -2.4), arrowprops={"arrowstyle": "->", "color": ORANGE})
+    ax.text(W / 2, -3.0, "heat flux q(t)", ha="center", va="top", color=ORANGE, fontsize=8)
+    for xx in np.linspace(0.15, 0.85, 5) * W:
+        ax.annotate("", (xx, Ht + 2.4), (xx, Ht), arrowprops={"arrowstyle": "->", "color": BLUE})
     ax.text(
-        W / 2, Ht + 0.6, f"convection h = {h:g} W/(m² K), T_a", ha="center", va="bottom", color=BLUE
+        W / 2,
+        Ht + 2.8,
+        f"convection to T_a, h = {h:g} W/(m² K)",
+        ha="center",
+        va="bottom",
+        color=BLUE,
+        fontsize=8,
     )
-    ax.plot([0, 0], [0, Ht], color=AQUA, lw=2.5, ls="--")
-    ax.plot([W, W], [0, Ht], color=AQUA, lw=2.5, ls="--")
+    for xx in (0.0, W):
+        ax.plot([xx, xx], [0, Ht], color=AQUA, lw=2.2, ls="--")
     ax.text(
-        -0.5,
-        Ht / 2,
-        "symmetry (fin mid-plane)",
+        -0.8,
+        (yb + H) / 2,
+        "symmetry: fin mid-plane",
         rotation=90,
         ha="right",
         va="center",
@@ -113,9 +131,9 @@ def fig_geometry(geo: Any, period: float, D: float, h: float, out: Path, dpi: in
         fontsize=7,
     )
     ax.text(
-        W + 0.5,
-        Ht / 2,
-        "symmetry (gap mid-plane)",
+        W + 0.8,
+        (yb + H) / 2 - 7,
+        "symmetry: gap mid-plane",
         rotation=90,
         ha="left",
         va="center",
@@ -123,30 +141,32 @@ def fig_geometry(geo: Any, period: float, D: float, h: float, out: Path, dpi: in
         fontsize=7,
     )
 
-    def dim(x0, y0, x1, y1, label, off=(0, 0), **kw):
+    def dim(x0, y0, x1, y1, label, off=(0.0, 0.0), **kw):
         ax.annotate(
             "", (x0, y0), (x1, y1), arrowprops={"arrowstyle": "<->", "color": INK, "lw": 0.7}
         )
         ax.text((x0 + x1) / 2 + off[0], (y0 + y1) / 2 + off[1], label, fontsize=7, **kw)
 
-    dim(-3.2, 0, -3.2, yb, f"{yb:g} mm", (-0.3, 0), ha="right", va="center")
-    dim(-3.2, yb, -3.2, H, f"{H - yb:g} mm", (-0.3, 0), ha="right", va="center")
-    dim(0, H - 3, xf, H - 3, "t_fin/2", (0, 0.5), ha="center", va="bottom")
-    dim(0, -6.5, W, -6.5, "W = pitch/2", (0, -0.4), ha="center", va="top")
+    xd = -5.0
+    dim(xd, 0, xd, yb, f"{yb:g} mm", (-0.4, 0), ha="right", va="center")
+    dim(xd, yb, xd, H, f"{H - yb:g} mm", (-0.4, 0), ha="right", va="center")
+    dim(xd, H, xd, Ht, f"{Ht - H:g} mm", (-0.4, 0.3), ha="right", va="bottom")
+    dim(0, H - 6, xf, H - 6, "t_fin / 2", (0, 0.4), ha="center", va="bottom")
+    dim(0, -6.5, W, -6.5, "W = pitch / 2", (0, -0.5), ha="center", va="top")
     ax.text(
         W / 2,
-        -9.2,
-        f"shown: phi = {geo.phi:g}, pitch = {geo.pitch * mm:g} mm",
+        -9.5,
+        f"drawn for phi = {geo.phi:g}, pitch = {geo.pitch * mm:g} mm;\nx stretched 3 times",
         ha="center",
         va="top",
         fontsize=7,
         color=MUTED,
     )
-    ax.set_xlim(-7, W + 5)
-    ax.set_ylim(-10.5, Ht + 4)
+    ax.set_xlim(-11, W + 16)
+    ax.set_ylim(-12.5, Ht + 6)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title("2D unit cell")
+    ax.set_title("2D unit cell (aluminium base, fin and lid; paraffin)")
 
     t = np.linspace(0, 2 * period, 2000)
     qt = np.where((t % period) < D * period, 1.0, 0.0)
@@ -154,12 +174,12 @@ def fig_geometry(geo: Any, period: float, D: float, h: float, out: Path, dpi: in
     axq.set_xlabel("time (min)")
     axq.set_ylabel("q(t) / q")
     axq.set_yticks([0, 1])
-    axq.set_title(f"heater: period P = {period:g} s, duty D")
+    axq.set_title(f"heater: period P = {period:g} s, on for D P")
     axq.annotate("", (0, 1.12), (D * period / 60, 1.12), arrowprops={"arrowstyle": "<->"})
-    axq.text(D * period / 120, 1.16, "D P", ha="center", va="bottom")
+    axq.text(D * period / 120, 1.16, f"D P (D = {D:g} shown)", ha="center", va="bottom", fontsize=7)
     axq.set_ylim(-0.1, 1.35)
     axq.set_box_aspect(0.8)
-    return save(fig, out, "fig1_geometry", dpi, note="Schematic, not to scale in x and y.")
+    return save(fig, out, "fig1_geometry", dpi, note="Schematic.")
 
 
 # ---------------------------------------------------------------- Figure 2
