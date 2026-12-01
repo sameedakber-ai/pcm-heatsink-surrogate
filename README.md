@@ -260,7 +260,11 @@ times (3 runs in parallel on a 4-thread laptop CPU):
   Journal of Thermal Sciences* 191, 108354.
   doi:10.1016/j.ijthermalsci.2023.108354
 
-<!-- Acknowledgements and tooling note: to be written by the author -->
+## Acknowledgements
+
+The CFD model uses OpenFOAM 12 (The OpenFOAM Foundation). The surrogates, sampling
+and analysis use scikit-learn, PyTorch, SciPy, SALib, NumPy, pandas and Matplotlib.
+Material properties are taken from the sources listed under References.
 
 ## License
 
